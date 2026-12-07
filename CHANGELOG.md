@@ -3,6 +3,27 @@
 Notable changes per release. Dates are release dates; versions follow
 [semver](https://semver.org), where 0.x minor bumps are free to change defaults.
 
+## 3.0.3 — 2026-12-07
+
+### Fixed
+
+- **Hidden agent sessions keep their width.** Changing the theme or zoom
+  resized sessions you weren't looking at to a few columns, so Claude Code
+  drew them squeezed until you switched to them.
+- **Browse… stays in sight in the New session picker.** It sits below the
+  folder list instead of at its end, so a long history no longer hides it,
+  and it has a folder icon and the accent colour so it no longer looks like
+  one of the folders.
+- **The New session button keeps its shape at bigger zoom.** In Liquid
+  Glass, Aurora Night and Graphite Studio a long list squeezed it down to a
+  thin strip.
+
+### Changed
+
+- **`stalls.log` says what a hung window was doing.** One hang is one entry
+  with its real length, each process's CPU and memory, the window's script
+  stack and the last ten minutes of CPU and memory.
+
 ## 3.0.2 — 2026-11-27
 
 ### Fixed
