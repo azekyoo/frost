@@ -58,6 +58,7 @@ const el = {
   palette: document.getElementById('palette'),
   paletteInput: document.getElementById('palette-input'),
   paletteList: document.getElementById('palette-list'),
+  paletteFoot: document.getElementById('palette-foot'),
   customCss: document.getElementById('custom-css')
 };
 

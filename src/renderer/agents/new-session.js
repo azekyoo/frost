@@ -19,7 +19,8 @@ async function pickSessionFolder(tab) {
   for (const a of globalAgents.values()) add(a.cwd);
   for (const cwd of history || []) add(cwd);
   for (const sp of cfg?.spaces || []) add(sp.path);
-  const browse = { label: 'Browse…', detail: 'pick any folder', always: true, browse: true };
+  // pinned under the list, so a long history never pushes it out of sight
+  const browse = { label: 'Browse…', detail: 'pick any folder', always: true, pinned: true, browse: true };
   openPalette({
     placeholder: 'Start Claude in…',
     empty: 'No matching folder',

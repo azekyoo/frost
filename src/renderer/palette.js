@@ -43,40 +43,43 @@ function renderPalette() {
   // `always` rows (Browse…) stay put whatever is typed
   palette.items = all.filter((it) => it.always || fuzzy(it.label + ' ' + (it.detail || ''), query));
   palette.index = Math.min(palette.index, Math.max(0, palette.items.length - 1));
-  el.paletteList.replaceChildren(
-    ...palette.items.map((it, i) => {
-      const row = document.createElement('button');
-      row.className = 'palette-item' + (i === palette.index ? ' selected' : '');
-      const label = document.createElement('span');
-      label.textContent = it.label;
-      row.appendChild(label);
-      if (it.detail) {
-        const detail = document.createElement('small');
-        detail.className = 'palette-detail';
-        detail.textContent = it.detail;
-        row.appendChild(detail);
-      }
-      const keys = it.command && keysFor(it.command, it.args);
-      if (keys) {
-        const kbd = document.createElement('em');
-        kbd.textContent = IS_MAC ? macKeys(keys) : keys;
-        row.appendChild(kbd);
-      }
-      row.addEventListener('mousemove', (ev) => hoverPalette(i, ev));
-      row.addEventListener('mousedown', (ev) => {
-        ev.preventDefault();
-        choosePalette(i);
-      });
-      return row;
-    })
-  );
-  if (!palette.items.length) {
+  // `pinned` rows (Browse…) sit in a footer below the scrolling list: still
+  // in palette.items, so the arrow keys reach them as the last rows
+  const rows = palette.items.map((it, i) => {
+    const row = document.createElement('button');
+    row.className = 'palette-item' + (it.pinned ? ' pinned' : '') + (i === palette.index ? ' selected' : '');
+    const label = document.createElement('span');
+    label.textContent = it.label;
+    row.appendChild(label);
+    if (it.detail) {
+      const detail = document.createElement('small');
+      detail.className = 'palette-detail';
+      detail.textContent = it.detail;
+      row.appendChild(detail);
+    }
+    const keys = it.command && keysFor(it.command, it.args);
+    if (keys) {
+      const kbd = document.createElement('em');
+      kbd.textContent = IS_MAC ? macKeys(keys) : keys;
+      row.appendChild(kbd);
+    }
+    row.addEventListener('mousemove', (ev) => hoverPalette(i, ev));
+    row.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      choosePalette(i);
+    });
+    return row;
+  });
+  el.paletteList.replaceChildren(...rows.filter((_, i) => !palette.items[i].pinned));
+  el.paletteFoot.replaceChildren(...rows.filter((_, i) => palette.items[i].pinned));
+  el.paletteFoot.hidden = !el.paletteFoot.children.length;
+  if (palette.items.every((it) => it.pinned)) {
     const p = document.createElement('p');
     p.className = 'hint';
     p.textContent = palette.source?.empty || 'No matching command';
     el.paletteList.appendChild(p);
   }
-  el.paletteList.querySelector('.palette-item.selected')?.scrollIntoView({ block: 'nearest' });
+  el.palette.querySelector('.palette-item.selected')?.scrollIntoView({ block: 'nearest' });
 }
 
 function openPalette(source = null) {
@@ -115,7 +118,7 @@ function hoverPalette(i, ev) {
   lastPointer = at;
   if (i === palette.index) return;
   palette.index = i;
-  el.paletteList.querySelectorAll('.palette-item').forEach((row, j) =>
+  document.querySelectorAll('#palette .palette-item').forEach((row, j) =>
     row.classList.toggle('selected', j === i)
   );
 }

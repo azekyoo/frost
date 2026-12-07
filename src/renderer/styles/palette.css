@@ -118,3 +118,30 @@
   font-family: var(--font);
 }
 
+
+/* Browse… in the folder picker: below the list, never scrolled away, and
+   marked as an action (folder icon, accent) so it can't pass for a folder */
+#palette-foot {
+  padding: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+#palette-foot[hidden] {
+  display: none;
+}
+
+.palette-item.pinned > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.palette-item.pinned > span:first-child::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 4.25C2 3.56 2.56 3 3.25 3h2.9l1.5 1.5h5.1c.69 0 1.25.56 1.25 1.25v5.99c0 .69-.56 1.26-1.25 1.26h-9.5C2.56 13 2 12.44 2 11.75Z"/></svg>') no-repeat center / contain;
+}
