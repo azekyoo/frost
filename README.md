@@ -83,6 +83,7 @@ path — or press `Ctrl+Shift+E` — and the file opens over your terminal:
   the whole file, and the repo's tree with every changed file badged
 - **Find anything** — `Ctrl+P` for a file by name, `Ctrl+F` inside it
 - **Markdown, rendered** — READMEs and docs read as they're meant to
+- **Pictures** — screenshots and images open in Peek too, with zoom and pan
 - **Live** — when an agent writes to the file you're looking at, Peek updates
   as it happens
 - Read-only on purpose: `Ctrl+Shift+click` or **Open in editor** when it's time

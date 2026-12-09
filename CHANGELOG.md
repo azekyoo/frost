@@ -3,6 +3,32 @@
 Notable changes per release. Dates are release dates; versions follow
 [semver](https://semver.org), where 0.x minor bumps are free to change defaults.
 
+## 3.1.0 — 2026-12-09
+
+### Added
+
+- **Pictures open in Peek.** `Ctrl+click` an image path, or a picture in
+  Peek's tree, and it opens in Frost instead of the Windows viewer. The wheel
+  or a pinch zooms at the cursor, dragging or a two-finger swipe pans, a
+  double-click switches between fitted and actual size, and `Ctrl+=` /
+  `Ctrl+-` / `Ctrl+0` zoom only the picture. `Ctrl+Shift+click` still opens
+  the default app; pictures over 20 MB and HEIC photos go there too.
+
+### Fixed
+
+- **Hovering image paths no longer piles up memory.** Each hover put a new
+  copy of the picture in the window's memory, freed only much later: a few
+  dozen hovers over a screenshot's path held around 300 MB. The picture is
+  now loaded from the file and shared between hovers.
+
+### Changed
+
+- **`stalls.log` names what froze Frost.** Freezes of the main process used to
+  read "unlabelled". Frost now samples what its main process runs the whole
+  time (about half a percent of one core), and after a freeze of 2 seconds or
+  more writes a "frozen stack" line with the functions that held it, its own
+  code or not.
+
 ## 3.0.3 — 2026-12-07
 
 ### Fixed

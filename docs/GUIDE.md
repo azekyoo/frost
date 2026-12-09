@@ -60,8 +60,8 @@ running and supervising Claude Code agents with live status and diff watching.
 - **Ctrl+click a path or a URL** — `src/search.js:45:12` from a stack trace, a
   grep hit, a `File "app.py", line 118` traceback or a bare `README.md` opens in
   **Peek** at that line (below); `Ctrl+Shift+click` sends it to your editor
-  instead. Videos, images, PDFs and Office files open in the app Windows has for
-  them; links open in your browser. Candidates are only underlined once they're
+  instead. Pictures open in Peek too (below); videos, PDFs and Office files
+  open in the app Windows has for them; links open in your browser. Candidates are only underlined once they're
   confirmed to exist on disk, so prose doesn't light up. Nothing found in
   terminal output is ever passed through a shell, and only `http`, `https` and
   `mailto` are ever opened. What counts as a path:
@@ -102,6 +102,12 @@ running and supervising Claude Code agents with live status and diff watching.
     links to other files opening them in Peek — with **Source** a click away.
     What a README contains is sanitised before it is drawn: no scripts, forms or
     styles, since this window can type into your terminals
+  - pictures (PNG, JPEG, GIF, WebP, SVG, BMP, ICO, AVIF) open fitted to the
+    viewer, from a link or from the tree. The wheel or a pinch zooms at the
+    cursor, dragging or a two-finger swipe pans, a double-click switches
+    between fitted and actual size, and `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom
+    the picture alone. Pictures over 20 MB and HEIC photos open in their
+    Windows app instead, as `Ctrl+Shift+click` does for any picture
   - it follows the file: when an agent writes to it, Peek redraws in place,
     without moving you
   - `Esc` closes one thing at a time — the find bar, then the file search, then
