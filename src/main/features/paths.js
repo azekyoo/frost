@@ -7,6 +7,8 @@ const { UTF8_PATHS, gitRun } = require('./git');
 const { peekMarks } = require('./peek');
 const { resolveEditor } = require('./open');
 const { startDir } = require('./profiles');
+const { late } = require('../late');
+const { readImage } = late(require('./images'), ['readImage']);
 
 // Turns a candidate found in terminal output into an absolute path, but only if
 // it actually exists as a file. Existence is the filter that keeps ordinary
@@ -295,6 +297,9 @@ const PEEK_MAX = 2 * 1024 * 1024;
 ipcMain.handle('paths:read', async (_e, { cwd, target }) => {
   const abs = resolveTarget(cwd, target);
   if (!abs) return { error: 'not found: ' + target };
+  // a picture is shown here as one; too big, it goes to its Windows app
+  const img = readImage(abs);
+  if (img?.src) return { path: abs, image: img.src, bytes: img.bytes };
   if (OS_APP_EXT.has(path.extname(abs).toLowerCase())) return { skip: 'media' };
   try {
     const { size } = await fs.promises.stat(abs);

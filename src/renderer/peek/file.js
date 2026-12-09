@@ -185,26 +185,175 @@ function peekMdLink(ev) {
   if (target) peekPath({ cwd: peekDirname(peek.file), target });
 }
 
+// A picture, fitted to the view and never blown up past its own size; tiny
+// ones (icons, pixel art) are drawn with their pixels kept sharp.
+function peekRenderImage() {
+  const box = peek.root.querySelector('.peek-image');
+  const img = box.querySelector('img');
+  const size = box.querySelector('.peek-image-size');
+  const kb = peek.imageBytes / 1024;
+  const bytes = kb < 1024 ? Math.max(1, Math.round(kb)) + ' KB' : (kb / 1024).toFixed(1) + ' MB';
+  size.textContent = bytes;
+  peek.zoom = { s: 1, x: 0, y: 0, bytes };
+  img.style.transform = '';
+  img.onload = () => {
+    img.classList.toggle('tiny', img.naturalWidth <= 64 && img.naturalHeight <= 64);
+    peekApplyZoom();
+  };
+  img.src = peek.image;
+  // no code left behind for Find to search
+  peek.root.querySelector('.peek-code code').textContent = '';
+  peek.root.querySelector('.peek-body').scrollTop = 0;
+}
+
+// ---------- zooming a picture ----------
+// Only the picture moves: it is scaled inside its own box, which clips it, so
+// the header, tree and everything else in Peek stay exactly where they are.
+// Scale 1 is the fitted view; zoom goes up to 32 of the picture's own pixels
+// per screen pixel, and never below fitted.
+const PEEK_ZOOM_PIXELS = 32;
+
+function peekZoomMax(img) {
+  return Math.max(1, (PEEK_ZOOM_PIXELS * img.naturalWidth) / (img.offsetWidth || 1));
+}
+
+// kept inside the box: a zoomed picture can be pushed to its edges, no further
+function peekClampZoom(box, img) {
+  const z = peek.zoom;
+  const mx = Math.max(0, (img.offsetWidth * z.s - box.clientWidth) / 2);
+  const my = Math.max(0, (img.offsetHeight * z.s - box.clientHeight) / 2);
+  z.x = Math.min(mx, Math.max(-mx, z.x));
+  z.y = Math.min(my, Math.max(-my, z.y));
+}
+
+function peekApplyZoom() {
+  const box = peek.root.querySelector('.peek-image');
+  const img = box.querySelector('img');
+  const z = peek.zoom;
+  if (!z || !img.naturalWidth) return;
+  peekClampZoom(box, img);
+  img.style.transform = z.s === 1 ? '' : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+  const shown = (img.offsetWidth * z.s) / img.naturalWidth; // screen px per picture px
+  // pixels drawn as squares once they are big enough to look at one by one
+  img.classList.toggle('pixel', img.classList.contains('tiny') || shown >= 3);
+  box.querySelector('.peek-image-size').textContent =
+    `${img.naturalWidth} × ${img.naturalHeight} · ${z.bytes} · ${Math.round(shown * 100)}%`;
+}
+
+// to scale s, keeping the picture point under (px, py) where it is on screen;
+// no point given: the middle of the box
+function peekZoomTo(s, px, py) {
+  const box = peek.root.querySelector('.peek-image');
+  const img = box.querySelector('img');
+  const z = peek.zoom;
+  if (!z || !img.naturalWidth) return;
+  s = Math.min(peekZoomMax(img), Math.max(1, s));
+  const r = box.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const dx = (px ?? cx) - cx;
+  const dy = (py ?? cy) - cy;
+  z.x = dx - (s / z.s) * (dx - z.x);
+  z.y = dy - (s / z.s) * (dy - z.y);
+  z.s = s;
+  if (s === 1) z.x = z.y = 0;
+  peekApplyZoom();
+}
+
+function peekZoomBy(factor, px, py) {
+  if (peek.zoom) peekZoomTo(peek.zoom.s * factor, px, py);
+}
+
+function peekWireImage(root) {
+  const box = root.querySelector('.peek-image');
+  const img = box.querySelector('img');
+  // A mouse wheel zooms at the cursor. A touchpad's two-finger swipe pans
+  // instead, and its pinch (a Ctrl+wheel with small steps, so a stronger rate)
+  // zooms. The two are told apart by their steps: a wheel notch is a multiple
+  // of 120 on one axis, a swipe is anything, and once a swipe is seen the rest
+  // of that gesture counts as one. Never passed on: Chromium's own Ctrl+wheel
+  // would zoom the whole window.
+  let swipeUntil = 0;
+  box.addEventListener(
+    'wheel',
+    (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const unit = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1;
+      if (ev.ctrlKey) return peekZoomBy(Math.exp(-ev.deltaY * unit * 0.01), ev.clientX, ev.clientY);
+      const notch = ev.deltaX === 0 && ev.wheelDeltaY !== 0 && ev.wheelDeltaY % 120 === 0;
+      if (!notch || ev.timeStamp < swipeUntil) {
+        swipeUntil = ev.timeStamp + 250;
+        const z = peek.zoom;
+        if (!z || z.s === 1) return; // fitted: nothing to move
+        z.x -= ev.deltaX * unit;
+        z.y -= ev.deltaY * unit;
+        return peekApplyZoom();
+      }
+      peekZoomBy(Math.exp(-ev.deltaY * unit * 0.0015), ev.clientX, ev.clientY);
+    },
+    { passive: false }
+  );
+  // drag pans a zoomed picture
+  let drag = null;
+  box.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || !peek.zoom || peek.zoom.s === 1) return;
+    ev.preventDefault();
+    box.setPointerCapture(ev.pointerId);
+    drag = { x: ev.clientX - peek.zoom.x, y: ev.clientY - peek.zoom.y };
+  });
+  box.addEventListener('pointermove', (ev) => {
+    if (!drag || !box.hasPointerCapture(ev.pointerId)) return;
+    peek.zoom.x = ev.clientX - drag.x;
+    peek.zoom.y = ev.clientY - drag.y;
+    peekApplyZoom();
+  });
+  const endDrag = () => (drag = null);
+  box.addEventListener('pointerup', endDrag);
+  box.addEventListener('pointercancel', endDrag);
+  // double-click: fitted <-> the picture's own size (twice that, for one
+  // already shown at its own size), at the cursor
+  box.addEventListener('dblclick', (ev) => {
+    const z = peek.zoom;
+    if (!z || !img.naturalWidth) return;
+    if (z.s > 1) return peekZoomTo(1);
+    const own = img.naturalWidth / img.offsetWidth;
+    peekZoomTo(own > 1.05 ? own : 2, ev.clientX, ev.clientY);
+  });
+  // the fitted size changes with the window; zoom starts over from it
+  new ResizeObserver(() => {
+    if (peek.image && peek.zoom) peekZoomTo(1);
+  }).observe(box);
+}
+
 // keepScroll: a live refresh, which must leave the reader where they were
 function peekRenderFile(keepScroll) {
   const root = peek.root;
   const body = root.querySelector('.peek-body');
   const at = keepScroll ? { top: body.scrollTop, left: body.scrollLeft } : null;
   const has = !!peek.file;
-  const isMd = has && PEEK_MD.test(peek.file);
+  const isImage = has && !!peek.image;
+  const isMd = has && !isImage && PEEK_MD.test(peek.file);
   const preview = isMd && peek.mode === 'preview';
+  const noCode = !has || preview || isImage;
   root.querySelector('.peek-empty').hidden = has;
-  root.querySelector('.peek-lines').hidden = !has || preview;
+  root.querySelector('.peek-lines').hidden = noCode;
   root.querySelector('.peek-md').hidden = !preview;
-  root.querySelector('.peek-mini').hidden = !has || preview;
-  if (!has || preview) peek.mini = null;
+  root.querySelector('.peek-image').hidden = !isImage;
+  root.querySelector('.peek-mini').hidden = noCode;
+  if (noCode) peek.mini = null;
   root.querySelector('.peek-modes').hidden = !isMd;
   root.querySelectorAll('.peek-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === peek.mode));
   const canDir = !has && !!peek.tree?.root;
   const ed = root.querySelector('.peek-editor');
   ed.disabled = !has && !canDir;
-  ed.querySelector('span').textContent = has ? 'Open in editor' : 'Open folder in editor';
-  ed.title = has ? keyText('Open in editor (Ctrl+Shift+click)') : 'Open this folder in the editor';
+  // a picture's "outside" is its viewer app, not the code editor
+  ed.querySelector('span').textContent = isImage ? 'Open in app' : has ? 'Open in editor' : 'Open folder in editor';
+  ed.title = isImage
+    ? keyText('Open in its default app (Ctrl+Shift+click)')
+    : has
+      ? keyText('Open in editor (Ctrl+Shift+click)')
+      : 'Open this folder in the editor';
   const rv = root.querySelector('.peek-reveal');
   rv.disabled = !has && !canDir;
   rv.querySelector('span').textContent = has ? osText('Show in Explorer', 'Show in Finder') : osText('Open in Explorer', 'Open in Finder');
@@ -243,7 +392,8 @@ function peekRenderFile(keepScroll) {
     peekClearFind();
     return;
   }
-  if (preview) peekRenderMarkdown(peek.text);
+  if (isImage) peekRenderImage();
+  else if (preview) peekRenderMarkdown(peek.text);
   else peekRenderCode(name, peek.text, peek.opts?.line);
   // another file (or the other view of this one) fades in; a reload of the same
   // one, which keeps its scroll, must not flicker
@@ -265,8 +415,10 @@ async function peekReload() {
   const file = peek.file;
   const res = await api.readPath({ cwd: peekDirname(file), target: file });
   // gone, or swapped for something unreadable: what is on screen stays
-  if (peek.file !== file || typeof res?.text !== 'string') return;
-  peek.text = res.text.replace(/\r\n?/g, '\n');
+  if (peek.file !== file || !peekShowable(res)) return;
+  peek.image = res.image || null;
+  peek.imageBytes = res.bytes || 0;
+  peek.text = (res.text || '').replace(/\r\n?/g, '\n');
   peek.marks = res.marks || null;
   peekRenderFile(true);
   peekRefreshTree();
@@ -283,6 +435,8 @@ function showPeek(opts, res) {
   peek.file = res?.path || null;
   // a CR left in would be drawn as a trailing space on every line
   peek.text = (res?.text || '').replace(/\r\n?/g, '\n');
+  peek.image = res?.image || null;
+  peek.imageBytes = res?.bytes || 0;
   peek.marks = res?.marks || null;
   if (peek.file && peek.tree && peekInside(peek.file, peek.tree.root))
     peekLastFiles().set(peekNorm(peek.tree.root), peek.file);
@@ -309,7 +463,10 @@ function closePeek() {
   closeSurface(peek.root, () => {
     peek.root.querySelector('.peek-code code').textContent = '';
     peek.root.querySelector('.peek-md').textContent = '';
+    peek.root.querySelector('.peek-image img').removeAttribute('src');
+    peek.zoom = null;
     peek.text = '';
+    peek.image = null;
     peek.mini = null;
   });
   const back = peek.returnTo;

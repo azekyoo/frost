@@ -99,8 +99,9 @@ const PREVIEW_MIME = {
 };
 const PREVIEW_MAX = 20 * 1024 * 1024;
 
-ipcMain.handle('image:preview', (_e, { cwd, target }) => {
-  const abs = resolveTarget(cwd, target);
+// null for anything that isn't a picture an <img> can draw; Peek shows these
+// too, so a click on one stays in Frost
+function readImage(abs) {
   const mime = abs && PREVIEW_MIME[path.extname(abs).toLowerCase()];
   if (!mime) return null;
   try {
@@ -110,7 +111,9 @@ ipcMain.handle('image:preview', (_e, { cwd, target }) => {
   } catch {
     return null;
   }
-});
+}
+
+ipcMain.handle('image:preview', (_e, { cwd, target }) => readImage(resolveTarget(cwd, target)));
 
 Object.assign(module.exports, {
   IMAGE_DIR,
@@ -118,6 +121,7 @@ Object.assign(module.exports, {
   IMAGE_MAX,
   IMAGE_EXT,
   saveImage,
+  readImage,
   PREVIEW_MIME,
   PREVIEW_MAX
 });

@@ -20,6 +20,9 @@ const peek = {
   opts: null, // what was asked for: { cwd, target, line }
   file: null, // absolute path on screen, or null before one is picked
   text: '',
+  image: null, // a picture's data URL, when the file is one
+  imageBytes: 0,
+  zoom: null, // { s, x, y, bytes } for the picture on screen
   marks: null,
   mode: 'source', // markdown only: 'preview' | 'source'
   tree: null, // { root, git, files, status, top }
@@ -39,8 +42,10 @@ const peek = {
 const peekDirname = (p) => p.replace(/[\\/][^\\/]*$/, '');
 const peekNorm = (p) => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 const peekInside = (abs, root) => peekNorm(abs).startsWith(peekNorm(root) + '\\');
+// what Peek can show: text, or a picture (paths:read sends it as a data URL)
+const peekShowable = (res) => typeof res?.text === 'string' || typeof res?.image === 'string';
 
-// Media, binaries and very large files can't be shown here; paths:open already
+// Media, binaries and very large files can't be shown here (pictures can); paths:open already
 // knows where those go (their Windows app, or the editor).
 function openOutside(opts) {
   api.openPath(opts).then((res) => {
@@ -52,13 +57,13 @@ function openOutside(opts) {
 // Peek's own tree keeps the home it had.
 async function peekPath(opts, home) {
   const res = await api.readPath(opts);
-  if (home !== undefined && typeof res?.text === 'string') {
+  if (home !== undefined && peekShowable(res)) {
     peek.home = home || null;
     peek.homeKey = peekKeyFor(state.activeTab);
   }
   // not something to show here (media, binary, a folder git lists as one
   // untracked entry): paths:open sends it on, and says so if it's missing
-  if (typeof res?.text !== 'string') return openOutside(opts);
+  if (!peekShowable(res)) return openOutside(opts);
   // the tree follows the file: another repo is listed before showing it; the
   // same repo is shown at once and its badges catch up after, since listing a
   // repo is the slow part of a click
@@ -171,7 +176,7 @@ async function peekBrowse(dir, { quiet = false } = {}) {
   // back where it was left: the file last shown in this repo, if still readable
   const last = peekLastFiles().get(peekNorm(peek.tree.root));
   const res = last && (await api.readPath({ cwd: peekDirname(last), target: last }));
-  if (typeof res?.text === 'string') {
+  if (peekShowable(res)) {
     if (peek.tree.lazy) await peekLoadFolderOf(res.path);
     showPeek({ cwd: peekDirname(res.path), target: res.path }, res);
   } else showPeek(null, null);
@@ -222,6 +227,7 @@ function peekBuild() {
             <pre class="peek-code"><code></code></pre>
           </div>
           <article class="peek-md" hidden></article>
+          <div class="peek-image" hidden><img alt="" /><span class="peek-image-size"></span></div>
           <div class="peek-empty" hidden>Pick a file on the left</div>
         </div>
         <div class="peek-mini" hidden>
@@ -301,11 +307,18 @@ function peekBuild() {
   });
   peekBuildFind(root);
   peekWireFilter(root);
+  peekWireImage(root);
   root.addEventListener('keydown', (ev) => {
     const plainCtrl = modKey(ev) && !ev.shiftKey && !ev.altKey;
     const key = ev.key.toLowerCase();
     const inInput = ev.target.tagName === 'INPUT';
-    if (ev.key === 'Escape') peekEscape();
+    // a picture on screen takes the zoom keys, which would otherwise zoom the
+    // whole window; Shift is allowed, since + is Shift+= on most layouts
+    const zoomKey = peek.image && modKey(ev) && !ev.altKey && !inInput;
+    if (zoomKey && (key === '=' || key === '+')) peekZoomBy(1.25);
+    else if (zoomKey && key === '-') peekZoomBy(0.8);
+    else if (zoomKey && key === '0') peekZoomTo(1);
+    else if (ev.key === 'Escape') peekEscape();
     else if (plainCtrl && key === 'f') peekOpenFind();
     else if (plainCtrl && key === 'p') {
       const filter = root.querySelector('.peek-filter');

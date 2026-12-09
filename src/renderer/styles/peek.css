@@ -296,6 +296,7 @@
 .peek-mini[hidden],
 .peek-lines[hidden],
 .peek-md[hidden],
+.peek-image[hidden],
 .peek-empty[hidden],
 .peek-side[hidden],
 .peek-modes[hidden] {
@@ -514,6 +515,56 @@
   place-items: center;
   height: 100%;
   font-family: var(--ui-font);
+  color: color-mix(in srgb, var(--fg) 45%, transparent);
+}
+
+/* ---- a picture ---- */
+
+.peek-image {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 20px 20px 40px;
+  box-sizing: border-box;
+  /* a zoomed picture is clipped here, so Peek around it never moves */
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* fitted to the view, never larger than itself */
+.peek-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* tiny pictures (icons) drawn bigger; pixels kept sharp for those and for any
+   picture zoomed far enough in */
+.peek-image img.tiny {
+  min-width: 128px;
+}
+
+.peek-image img.pixel {
+  image-rendering: pixelated;
+}
+
+.peek-image-size {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: var(--ui-font);
+  font-size: 12px;
   color: color-mix(in srgb, var(--fg) 45%, transparent);
 }
 

@@ -136,7 +136,7 @@ function openUrlClick(ev, uri) {
 }
 
 // ---------- image paths: a look on hover ----------
-// Ctrl+click hands an image to its Windows viewer; most of the time the point
+// Ctrl+click shows an image in Peek (Ctrl+Shift, its Windows viewer); often the point
 // is only to see which picture a path is, so resting the pointer on it shows
 // the picture in a card beside it. No modifier: the card asks nothing of the
 // click and is gone the moment the pointer moves off.
