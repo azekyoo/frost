@@ -1,8 +1,11 @@
-const { app, clipboard, ipcMain, net } = require('electron');
+const { app, clipboard, ipcMain, net, protocol } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
-const { resolveTarget } = require('./paths');
+const { late } = require('../late');
+// paths.js requires this module back (Peek reads pictures through readImage)
+const { resolveTarget } = late(require('./paths'), ['resolveTarget']);
 
 // ---------- images dropped or pasted into a pane ----------
 
@@ -89,15 +92,37 @@ ipcMain.handle('image:fromClipboard', () => {
   }
 });
 
-// The picture behind an image path hovered in a terminal. Sent as a data URL
-// because the window's CSP allows no other image source — and drawn by an
-// <img>, so an SVG shows as a picture and none of its script runs.
+// The picture behind an image path hovered in a terminal, or opened in Peek.
+// Drawn by an <img>, so an SVG shows as a picture and none of its script runs.
+//
+// It reaches the window as a frost-img: URL that this process serves from the
+// file, never as a data URL: a data URL is the whole file as one JS string,
+// a new one on every hover, and a few dozen hovers over a screenshot's path
+// held hundreds of MB in the window until the next full GC. The URL keeps the
+// bytes out of JS entirely, and Chromium's image cache shares one copy between
+// hovers. Only files readImage has handed out are served, so a URL the window
+// makes up for any other file gets nothing.
 const PREVIEW_MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.avif': 'image/avif',
   '.svg': 'image/svg+xml'
 };
 const PREVIEW_MAX = 20 * 1024 * 1024;
+const IMG_SCHEME = 'frost-img';
+const served = new Set();
+
+// must happen before the app is ready; main.js requires this module before that
+protocol.registerSchemesAsPrivileged([{ scheme: IMG_SCHEME, privileges: { standard: true, secure: true } }]);
+app.whenReady().then(() => {
+  protocol.handle(IMG_SCHEME, (req) => {
+    let abs = '';
+    try {
+      abs = decodeURIComponent(new URL(req.url).pathname.slice(1));
+    } catch {}
+    if (!served.has(abs)) return new Response(null, { status: 404 });
+    return net.fetch(pathToFileURL(abs).href);
+  });
+});
 
 // null for anything that isn't a picture an <img> can draw; Peek shows these
 // too, so a click on one stays in Frost
@@ -105,9 +130,12 @@ function readImage(abs) {
   const mime = abs && PREVIEW_MIME[path.extname(abs).toLowerCase()];
   if (!mime) return null;
   try {
-    const bytes = fs.statSync(abs).size;
-    if (bytes > PREVIEW_MAX) return { path: abs, bytes, tooBig: true };
-    return { path: abs, bytes, src: `data:${mime};base64,` + fs.readFileSync(abs).toString('base64') };
+    const st = fs.statSync(abs);
+    if (st.size > PREVIEW_MAX) return { path: abs, bytes: st.size, tooBig: true };
+    served.add(abs);
+    // the file's mtime in the URL, so a picture rewritten in place isn't the cached one
+    const src = `${IMG_SCHEME}://pic/${encodeURIComponent(abs)}?v=${Math.round(st.mtimeMs)}`;
+    return { path: abs, bytes: st.size, src };
   } catch {
     return null;
   }
