@@ -21,6 +21,11 @@
 // native code a library runs on its own. For those, a frozen entry also says
 // which labelled call finished last and how long before, and a garbage
 // collection pause long enough to matter is logged as "gc".
+// Labels alone never named those: four 2-5s freezes on 3.0.3 all read
+// "unlabelled". So V8's sampling profiler also runs the whole time (its
+// sampler is a thread of its own, so it records while the main thread is
+// stuck), and once a freeze is over the main thread writes a "frozen stack"
+// entry: the call stacks the sampler saw during it, script or native.
 // Beside those: a window's own long frames (renderer/stalls.js), a window
 // Electron finds unresponsive, and a GPU, utility or window process that died.
 // A machine that sleeps stops every thread, and on waking the main one looked
@@ -43,6 +48,7 @@ const SUSPENDED_MS = 1500;
 
 // kept before labelTimers wraps it: reporting a slow call is not itself a call
 const rawTimeout = setTimeout;
+const rawInterval = setInterval;
 
 let logFile = null;
 // [last tick, start of the running labelled call or 0, end of the last one,
@@ -179,6 +185,92 @@ function logProcessesGone(app) {
   };
   app.on('child-process-gone', (_e, d) => gone(`process ${d.type}${d.name ? ' (' + d.name + ')' : ''}`, d));
   app.on('render-process-gone', (_e, _wc, d) => gone('window process', d));
+}
+
+// ---------- what the main thread ran while frozen ----------
+// The profile is stopped and started again every PROFILE_ROTATE_MS, and the
+// one before is kept, so a freeze just before a rotation is still in hand.
+// A rotation can't fall inside a freeze: it runs on the frozen thread.
+const PROFILE_SAMPLE_US = 50000;
+const PROFILE_ROTATE_MS = 30000;
+let profiler = null; // inspector session
+let profiles = []; // [{ profile, stoppedAt (performance.now) }], newest last
+
+function startProfiler() {
+  const inspector = require('inspector');
+  const session = new inspector.Session();
+  session.connect();
+  const post = (method, params) =>
+    new Promise((resolve, reject) => session.post(method, params || {}, (err, res) => (err ? reject(err) : resolve(res))));
+  profiler = { post };
+  return post('Profiler.enable')
+    .then(() => post('Profiler.setSamplingInterval', { interval: PROFILE_SAMPLE_US }))
+    .then(() => post('Profiler.start'))
+    .then(() => rawInterval(() => rotateProfile().catch(() => {}), PROFILE_ROTATE_MS).unref());
+}
+
+async function rotateProfile() {
+  const { profile } = await profiler.post('Profiler.stop');
+  const stoppedAt = performance.now();
+  await profiler.post('Profiler.start');
+  profiles = [...profiles.slice(-1), { profile, stoppedAt }];
+}
+
+// `from` and `to` in performance.now() ms. Each profile is put on that clock
+// through the moment it was stopped: its endTime is then, on V8's own clock.
+async function logFrozenStack(from, to, sleptBefore) {
+  try {
+    await rotateProfile();
+  } catch (e) {
+    return write(`frozen stack unknown: ${e.message}`);
+  }
+  // a gap the machine slept through is not a freeze (the watchdog counts sleep)
+  const asleep = beat ? beat[3] - sleptBefore : 0;
+  if (asleep > (to - from) / 2) return;
+  const { stacksIn } = require('./core/profile');
+  const merged = new Map();
+  let total = 0;
+  for (const { profile, stoppedAt } of profiles) {
+    const toUs = (ms) => profile.endTime - (stoppedAt - ms) * 1000;
+    const r = stacksIn(profile, toUs(from), toUs(to), { top: 5 });
+    total += r.total;
+    for (const s of r.stacks) merged.set(s.stack, (merged.get(s.stack) || 0) + s.n);
+  }
+  const ms = Math.round(to - from);
+  if (!total) return write(`frozen stack, ${ms}ms: no samples (the profiler was stopped too)`);
+  const top = [...merged]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([stack, n]) => `${Math.round((n / total) * 100)}% ${stack}`);
+  write(`frozen stack, ${ms}ms, ${total} samples: ${top.join(' | ')}`);
+}
+
+// The main thread notices its own freeze on the first tick after it: the
+// heartbeat came late by more than FROZEN_MS.
+let lastTick = 0;
+function heartbeat() {
+  const now = performance.now();
+  if (beat) beat[0] = Date.now();
+  if (profiler && lastTick && now - lastTick > FROZEN_MS) {
+    const from = lastTick;
+    const slept = beat ? beat[3] : 0;
+    // a second for the watchdog to count any sleep in the gap, as reportSlow does
+    rawTimeout(() => logFrozenStack(from, now, slept), 1000).unref?.();
+  }
+  lastTick = now;
+}
+
+// FROST_FAKE_FREEZE=<ms>: 10 s after start, holds the main thread that long
+// inside an unlabelled promise callback, blocked in native code: the case the
+// labels could never name. For checking a build's stalls.log.
+function fakeFreeze() {
+  const ms = Number(process.env.FROST_FAKE_FREEZE);
+  if (!(ms > 0)) return;
+  rawTimeout(() => {
+    Promise.resolve().then(function fakeFreezeHold() {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    });
+  }, 10000).unref?.();
 }
 
 // ---------- a window that stopped answering ----------
@@ -418,7 +510,7 @@ function install(ipcMain, userData) {
     lastLabel = new Uint8Array(lastBuf);
     beat[0] = Date.now();
     // the heartbeat itself stays unlabelled: started before labelTimers
-    setInterval(() => (beat[0] = Date.now()), TICK_MS).unref();
+    rawInterval(heartbeat, TICK_MS).unref();
     new Worker(WATCHDOG, { eval: true, workerData: { beat: beatBuf, label: labelBuf, lastLabel: lastBuf, logFile } }).unref();
   } catch (e) {
     beat = label = lastLabel = null; // still log slow calls
@@ -432,6 +524,17 @@ function install(ipcMain, userData) {
       for (const e of list.getEntries()) if (e.duration > GC_MS) write(`gc ${Math.round(e.duration)}ms (kind ${e.detail?.kind ?? e.kind})`);
     }).observe({ entryTypes: ['gc'] });
   } catch {}
+
+  try {
+    startProfiler().catch((e) => {
+      profiler = null;
+      write(`profiler not started: ${e.message}`);
+    });
+  } catch (e) {
+    profiler = null;
+    write(`profiler not started: ${e.message}`);
+  }
+  fakeFreeze();
 
   const on = ipcMain.on.bind(ipcMain);
   const handle = ipcMain.handle.bind(ipcMain);
