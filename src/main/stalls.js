@@ -196,17 +196,25 @@ const PROFILE_ROTATE_MS = 30000;
 let profiler = null; // inspector session
 let profiles = []; // [{ profile, stoppedAt (performance.now) }], newest last
 
+// Started synchronously (a same-thread inspector session answers at once), so
+// it already samples while main.js loads the features: a freeze at startup,
+// with cold files after a boot, is the first one of the day.
 function startProfiler() {
   const inspector = require('inspector');
   const session = new inspector.Session();
   session.connect();
+  const postSync = (method, params) => {
+    let error;
+    session.post(method, params || {}, (err) => (error = err));
+    if (error) throw error;
+  };
+  postSync('Profiler.enable');
+  postSync('Profiler.setSamplingInterval', { interval: PROFILE_SAMPLE_US });
+  postSync('Profiler.start');
   const post = (method, params) =>
     new Promise((resolve, reject) => session.post(method, params || {}, (err, res) => (err ? reject(err) : resolve(res))));
   profiler = { post };
-  return post('Profiler.enable')
-    .then(() => post('Profiler.setSamplingInterval', { interval: PROFILE_SAMPLE_US }))
-    .then(() => post('Profiler.start'))
-    .then(() => rawInterval(() => rotateProfile().catch(() => {}), PROFILE_ROTATE_MS).unref());
+  rawInterval(() => rotateProfile().catch(() => {}), PROFILE_ROTATE_MS).unref();
 }
 
 async function rotateProfile() {
@@ -226,17 +234,21 @@ async function logFrozenStack(from, to, sleptBefore) {
   }
   // a gap the machine slept through is not a freeze (the watchdog counts sleep)
   const asleep = beat ? beat[3] - sleptBefore : 0;
-  if (asleep > (to - from) / 2) return;
+  const ms = Math.round(to - from);
+  if (asleep > (to - from) / 2) return write(`frozen stack, ${ms}ms: skipped, ${Math.round(asleep)}ms of it asleep`);
   const { stacksIn } = require('./core/profile');
   const merged = new Map();
   let total = 0;
-  for (const { profile, stoppedAt } of profiles) {
-    const toUs = (ms) => profile.endTime - (stoppedAt - ms) * 1000;
-    const r = stacksIn(profile, toUs(from), toUs(to), { top: 5 });
-    total += r.total;
-    for (const s of r.stacks) merged.set(s.stack, (merged.get(s.stack) || 0) + s.n);
+  try {
+    for (const { profile, stoppedAt } of profiles) {
+      const toUs = (t) => profile.endTime - (stoppedAt - t) * 1000;
+      const r = stacksIn(profile, toUs(from), toUs(to), { top: 5 });
+      total += r.total;
+      for (const s of r.stacks) merged.set(s.stack, (merged.get(s.stack) || 0) + s.n);
+    }
+  } catch (e) {
+    return write(`frozen stack, ${ms}ms: unreadable profile: ${e.message}`);
   }
-  const ms = Math.round(to - from);
   if (!total) return write(`frozen stack, ${ms}ms: no samples (the profiler was stopped too)`);
   const top = [...merged]
     .sort((a, b) => b[1] - a[1])
@@ -255,7 +267,7 @@ function heartbeat() {
     const from = lastTick;
     const slept = beat ? beat[3] : 0;
     // a second for the watchdog to count any sleep in the gap, as reportSlow does
-    rawTimeout(() => logFrozenStack(from, now, slept), 1000).unref?.();
+    rawTimeout(() => logFrozenStack(from, now, slept).catch((e) => write(`frozen stack failed: ${e.message}`)), 1000).unref?.();
   }
   lastTick = now;
 }
@@ -263,9 +275,17 @@ function heartbeat() {
 // FROST_FAKE_FREEZE=<ms>: 10 s after start, holds the main thread that long
 // inside an unlabelled promise callback, blocked in native code: the case the
 // labels could never name. For checking a build's stalls.log.
+// FROST_FAKE_FREEZE=<ms>@start holds it at once instead, before main.js has
+// loaded the features: a slow startup.
 function fakeFreeze() {
-  const ms = Number(process.env.FROST_FAKE_FREEZE);
+  const [msText, when] = String(process.env.FROST_FAKE_FREEZE || '').split('@');
+  const ms = Number(msText);
   if (!(ms > 0)) return;
+  if (when === 'start') {
+    const end = Date.now() + ms;
+    while (Date.now() < end); // fakeFreezeAtStart
+    return;
+  }
   rawTimeout(() => {
     Promise.resolve().then(function fakeFreezeHold() {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -509,6 +529,9 @@ function install(ipcMain, userData) {
     label = new Uint8Array(labelBuf);
     lastLabel = new Uint8Array(lastBuf);
     beat[0] = Date.now();
+    // counted from now, not from the first tick: loading the features before
+    // that tick can be the freeze
+    lastTick = performance.now();
     // the heartbeat itself stays unlabelled: started before labelTimers
     rawInterval(heartbeat, TICK_MS).unref();
     new Worker(WATCHDOG, { eval: true, workerData: { beat: beatBuf, label: labelBuf, lastLabel: lastBuf, logFile } }).unref();
@@ -526,10 +549,7 @@ function install(ipcMain, userData) {
   } catch {}
 
   try {
-    startProfiler().catch((e) => {
-      profiler = null;
-      write(`profiler not started: ${e.message}`);
-    });
+    startProfiler();
   } catch (e) {
     profiler = null;
     write(`profiler not started: ${e.message}`);

@@ -11,8 +11,8 @@ main.js        startup order only: userData → stalls → features → single-i
 env.js         paths and fixed values (config files, agent-status folder, icons, MAIN_DIR / RENDERER_DIR, test overrides)
 late.js        calling into a module that may still be loading (the features call each other in cycles)
 stalls.js      names whatever holds the main process up, in stalls.log: labelled calls, and for a main-thread
-               freeze the call stacks an always-on sampling profiler saw (FROST_FAKE_FREEZE=<ms> forces one
-               10 s after start); for a hung window, its script stack, each process's CPU/memory and the
+               freeze the call stacks an always-on sampling profiler saw (FROST_FAKE_FREEZE=<ms> forces one,
+               10 s after start, or `<ms>@start` while the features load); for a hung window, its script stack, each process's CPU/memory and the
                last ten minutes of both
 preload.js     the window.api bridge the renderer talks through
 
