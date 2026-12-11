@@ -133,16 +133,17 @@ const within = (dir, p) => {
 };
 
 // Where HEAD pointed at a moment in the past: the newest reflog entry from
-// before it, else the last commit made before it.
-function commitAt(root, ms) {
-  const opts = { encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 };
-  const log = spawnSync('git', ['-C', root, 'reflog', 'show', '-n', '5000', '--date=unix', '--format=%H %gd', 'HEAD'], opts);
-  for (const line of (log.stdout || '').split(/\r?\n/)) {
+// before it, else the last commit made before it. Waited on, not blocked on:
+// two gits, run from a promise callback, where a slow one froze the process
+// with nothing labelled to say so.
+async function commitAt(root, ms) {
+  const log = await gitRun(root, ['reflog', 'show', '-n', '5000', '--date=unix', '--format=%H %gd', 'HEAD']);
+  for (const line of log.stdout.split(/\r?\n/)) {
     const m = /^([0-9a-f]{40,64}) HEAD@\{(\d+)\}$/.exec(line.trim());
     if (m && +m[2] * 1000 <= ms) return m[1]; // newest first
   }
-  const before = spawnSync('git', ['-C', root, 'rev-list', '-1', `--before=${Math.floor(ms / 1000)}`, 'HEAD'], opts);
-  return (before.stdout || '').trim() || null;
+  const before = await gitRun(root, ['rev-list', '-1', `--before=${Math.floor(ms / 1000)}`, 'HEAD']);
+  return before.stdout.trim() || null;
 }
 
 async function snapshotBaseAsync(cwd, head) {

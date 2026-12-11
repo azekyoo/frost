@@ -53,9 +53,16 @@ function addExtraRepo(rec, p, { since = null, bash = false } = {}) {
   if (!info.git) return false;
   const entry = { cwd: root, name: path.basename(root), branch: info.branch, quiet: bash, startedAt: since || Date.now() };
   if (since) {
-    entry.base = commitAt(root, since) || info.baseCommit;
+    // out of the diff until git has said where HEAD was then
+    entry.base = info.baseCommit;
     entry.untrackedAtStart = null;
     if (!bash) entry.touched = new Set([path.relative(root, p).replace(/\\/g, '/')]);
+    entry.ready = commitAt(root, since)
+      .catch(() => null)
+      .then((base) => {
+        entry.base = base || info.baseCommit;
+        entry.ready = null;
+      });
   } else {
     // out of the diff until the snapshot lands; the hook waits on `ready`
     entry.base = info.baseCommit;
@@ -168,7 +175,7 @@ async function scanTranscriptEdits(agentId) {
               // when a file changed, not which session changed it.
               if (t && rec.git && rec.snapAt && t < rec.snapAt) {
                 if (rec.root === undefined) rec.root = repoRootOf(rec.cwd);
-                if (rec.root) rec.earlyBase = commitAt(rec.root, t) || null;
+                if (rec.root) rec.earlyBase = (await commitAt(rec.root, t).catch(() => null)) || null;
                 rec.realStart = t;
                 changed = true;
               }
@@ -231,6 +238,8 @@ async function scanTranscriptEdits(agentId) {
   } finally {
     rec.scanning = false;
   }
+  // repos just found are left out of the diff until their base is known
+  if (changed) await Promise.all([...(rec.extraRepos?.values() || [])].map((x) => x.ready));
   const diffSel = diffSelection();
   if (changed && diffSel?.agentId === agentId) selectDiff(agentId, diffSel.mode);
 }
