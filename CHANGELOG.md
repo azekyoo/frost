@@ -3,6 +3,31 @@
 Notable changes per release. Dates are release dates; versions follow
 [semver](https://semver.org), where 0.x minor bumps are free to change defaults.
 
+## 3.2.0 — 2026-12-11
+
+### Added
+
+- **Status bar.** A strip along the foot of every window, in every design: the
+  branch of the pane you're in (the picked agent's, in the agent tab) with `↑`
+  commits not pushed, `↓` commits to pull and `●` files changed; how long the
+  last command took, with a green or red dot for how it ended; CPU, memory and
+  disk use, with sizes on hover; and the clock. Turn it off in Settings, or with
+  `"statusBar": false` in theme.json.
+
+### Fixed
+
+- **Fewer short freezes while an agent's diff is open.** Finding where a
+  resumed session, or another repo an agent edited, started from ran two gits
+  that held up every terminal until they were done. They now run in the
+  background, and that repo joins the diff once git has answered.
+
+### Changed
+
+- **`stalls.log` names freezes at startup too.** Frost's sampler now runs from
+  the moment Frost starts, so a freeze while it loads, often the first one of
+  the day, gets a "frozen stack" line. When a frozen stack can't be written,
+  the log now says why instead of leaving it out.
+
 ## 3.1.0 — 2026-12-09
 
 ### Added

@@ -35,6 +35,8 @@ doing while it does it.
 - **Tabs that say where you are** — every tab shows `directory · branch`, live.
   Drag tabs to reorder them, between windows, or out into a new one; the shells
   keep running
+- **A status bar** — the branch with commits to push and pull and files changed,
+  how long the last command took and how it ended, CPU / memory / disk, the clock
 - **Knows your commands** — failed and successful commands are marked in the
   scrollbar, `Ctrl+Shift+↑/↓` jumps between them, `Ctrl+Shift+O` copies one
   command's output
