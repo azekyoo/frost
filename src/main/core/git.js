@@ -39,7 +39,28 @@ function treeStatus(stdout) {
   return status;
 }
 
+// `git status --porcelain=v2 --branch` -> what the status bar shows next to the
+// branch: commits not pushed, commits to pull, files changed. ahead/behind are
+// null without an upstream, since there is nothing to be ahead of.
+function statusSummary(stdout) {
+  let ahead = null;
+  let behind = null;
+  let changed = 0;
+  for (const line of String(stdout).split(/\r?\n/)) {
+    if (!line) continue;
+    const ab = /^# branch\.ab \+(\d+) -(\d+)/.exec(line);
+    if (ab) {
+      ahead = +ab[1];
+      behind = +ab[2];
+    } else if (!line.startsWith('#') && !line.startsWith('!')) {
+      changed++;
+    }
+  }
+  return { ahead, behind, changed };
+}
+
 Object.assign(module.exports, {
   unquotePath,
-  treeStatus
+  treeStatus,
+  statusSummary
 });

@@ -26,6 +26,7 @@
     "test:links": "electron tools/linktest.js",
     "test:hover": "electron tools/hovertest.js",
     "test:clear": "electron tools/cleartest.js",
+    "test:statusbar": "electron tools/statusbartest.js",
     "test:loading": "electron tools/loadtest.js",
     "test:spare": "electron tools/sparetest.js",
     "test:gpu": "electron tools/gputest.js"

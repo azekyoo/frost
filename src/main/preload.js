@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('api', {
   fontsList: () => ipcRenderer.invoke('fonts:list'),
   profilesList: () => ipcRenderer.invoke('profiles:list'),
   gitBranch: (cwd) => ipcRenderer.invoke('git:branch', cwd),
+  sysStats: () => ipcRenderer.invoke('sys:stats'),
+  gitSummary: (cwd) => ipcRenderer.invoke('git:summary', cwd),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   notifyCommand: (info) => ipcRenderer.send('notify:command', info),
   onAgentReveal: (cb) => ipcRenderer.on('agent:reveal', (_e, id) => cb(id)),

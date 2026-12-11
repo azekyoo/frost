@@ -1142,3 +1142,42 @@ body[data-design='aurora'][data-custom-accent] {
   --au-b-tint: oklch(from var(--aurora-b) 0.84 calc(c * 0.7) h);
   --au-on-a: oklch(from var(--aurora-a) 0.22 calc(c * 0.5) h);
 }
+
+/* ---------- status bar ----------
+   A strip of the same night as the rail, the branch written in the aurora. */
+
+body[data-design='aurora'] #statusbar {
+  border-radius: 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--aurora-a) 5%, transparent), color-mix(in srgb, var(--aurora-b) 6%, transparent));
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: rgba(231, 235, 255, 0.55);
+}
+
+body[data-design='aurora'] #statusbar b {
+  color: #e7ebff;
+}
+
+body[data-design='aurora'] .sb-branch {
+  border-radius: 9px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--aurora-a) 14%, transparent), color-mix(in srgb, var(--aurora-b) 20%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aurora-b) 40%, transparent), 0 0 16px -6px var(--aurora-glow);
+  color: var(--au-a-tint);
+}
+
+body[data-design='aurora'] .sb-branch b {
+  color: #fff;
+}
+
+body[data-design='aurora'] .sb-clock {
+  border-radius: 9px;
+  background: rgba(150, 170, 255, 0.05);
+}
+
+body[data-design='aurora'] .sb-exit {
+  background: var(--aurora-a);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aurora-a) 18%, transparent), 0 0 8px color-mix(in srgb, var(--aurora-a) 70%, transparent);
+}
+
+body[data-design='aurora'] .sb-meter i {
+  background: repeating-linear-gradient(90deg, var(--aurora-b) 0 2px, transparent 2px 4px);
+}

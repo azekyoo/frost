@@ -29,7 +29,7 @@ features/      one area each; owns its state and its IPC channels; Electron is f
   theme-ipc.js     theme and keys to and from windows
   profiles.js      shell profiles, start folder
   launch.js        `frost <dir>`, --run, --profile (and macOS open-file events: Dock, Open With)
-  git.js           branch for tab titles, git helpers and base snapshots shared by agents/diff/peek
+  git.js           branch for tab titles, the status bar's ↑↓● counts, git helpers and base snapshots shared by agents/diff/peek
   pty/             shells (spawn, type-ahead, input), spare shells, moving a shell between windows
   tab-drag.js      the tab that follows the cursor, drop targets
   windows/         window creation, registry, zoom, saved geometry (window.json), framing, window IPC
@@ -38,6 +38,7 @@ features/      one area each; owns its state and its IPC channels; Electron is f
                    edits.js which files an agent edited, sessions.js resumable sessions, diff.js the panel
   peek.js, paths.js, images.js, open.js   the file viewer, links in output, pasted images, editors
   notify.js, updates.js, fonts.js
+  sysstats.js      CPU / memory / disk use for the status bar (os, statfs; asked for, never polled)
 
 platform/      everything that only works on one OS; features import `platform`, never a folder below it
   index.js       picks the implementation: darwin/ on macOS, win32/ everywhere else
@@ -78,7 +79,7 @@ Conventions:
 
 Classic scripts sharing one global scope, loaded in order by `index.html`: `core.js`, `tooltip.js`,
 `panes/*`, `tabs/*`, `profiles.js`, `agents/*`, `diff.js`, `peek/*`, then blocks, loading, commands, palette,
-settings, candy, stalls (long frames in the window, written to the main process's stalls.log) and `boot.js`. A folder is one former file cut at its section headings, loaded in the same
+settings, candy, statusbar (the strip at the window's foot: branch, last command, load, clock), stalls (long frames in the window, written to the main process's stalls.log) and `boot.js`. A folder is one former file cut at its section headings, loaded in the same
 order, so nothing that runs at load time may use a name declared in a later script. The end-to-end tests
 (`tools/*test.js`) drive the page through these globals by name.
 

@@ -1454,3 +1454,31 @@ body[data-design='liquid'][data-custom-accent] {
   --lq-a-tint: oklch(from var(--accent) 0.9 calc(c * 0.45) h);
   --lq-a-deep: oklch(from var(--accent) 0.3 c h);
 }
+
+/* ---------- status bar ----------
+   A glass key the width of the window; the branch is the blue key on it. */
+
+body[data-design='liquid'] #statusbar {
+  height: 38px;
+  margin: 0 12px 12px;
+  border-radius: 14px;
+  background: var(--lq-key);
+  box-shadow: var(--lq-rim), var(--lq-key-lift);
+}
+
+body[data-design='liquid'] .sb-branch {
+  border-radius: 10px;
+  background: var(--lq-primary);
+  box-shadow: var(--lq-primary-rim);
+  color: #fff;
+}
+
+body[data-design='liquid'] .sb-clock {
+  border-radius: 10px;
+  background: var(--lq-well);
+  box-shadow: var(--lq-well-rim);
+}
+
+body[data-design='liquid'] .sb-meter i {
+  background: repeating-linear-gradient(90deg, var(--lq-a-tint) 0 2px, transparent 2px 4px);
+}

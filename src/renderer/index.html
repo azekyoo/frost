@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="styles/modal.css" />
   <link rel="stylesheet" href="styles/motion.css" />
   <link rel="stylesheet" href="styles/loading.css" />
+  <link rel="stylesheet" href="styles/statusbar.css" />
   <!-- the other designs: each is scoped to body[data-design="…"] and does
        nothing until picked in Settings -->
   <link rel="stylesheet" href="designs/liquid.css" />
@@ -75,6 +76,9 @@
   </div>
 
   <div id="content"></div>
+
+  <!-- the status bar: branch, last command, machine load, clock (statusbar.js) -->
+  <div id="statusbar" aria-hidden="true"></div>
 
   <div id="settings">
     <div class="settings-header">
@@ -284,6 +288,11 @@
           into a texture, so a line height above ~1.2 can soften them slightly;
           turn it off for the sharpest text, at the cost of speed.
         </p>
+
+        <label class="field row">
+          <input type="checkbox" id="s-statusbar" />
+          <span>Status bar &mdash; branch, last command, CPU, memory, disk and the clock</span>
+        </label>
 
         <label class="field row">
           <input type="checkbox" id="s-restore" />
@@ -508,6 +517,7 @@
   <script src="palette.js"></script>
   <script src="settings.js"></script>
   <script src="candy.js"></script>
+  <script src="statusbar.js"></script>
   <script src="stalls.js"></script>
   <script src="boot.js"></script>
 </body>

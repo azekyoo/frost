@@ -73,6 +73,7 @@ function reportCommandDuration(node) {
   if (!node.enterAt) return;
   const seconds = (Date.now() - node.enterAt) / 1000;
   node.enterAt = 0;
+  node.lastSeconds = seconds; // the status bar's "last command took"
   if (seconds >= 2) api.notifyCommand({ seconds, cwd: node.cwd, exit: node.lastExit });
 }
 

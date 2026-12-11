@@ -46,6 +46,13 @@ running and supervising Claude Code agents with live status and diff watching.
   working), and the branch is read straight out of `.git/HEAD`, so no `git`
   process runs per prompt. A program that sets its own title (claude, ssh, vim)
   still wins. Splits and `Ctrl+Shift+D` inherit the current directory
+- **Status bar** — along the foot of the window: the branch of the pane you are
+  in (the picked agent's, in the agent tab) with `↑` commits not pushed, `↓`
+  commits to pull and `●` files changed, how long its last command took with a
+  green or red dot for how it ended, CPU, memory and disk use, and the clock.
+  Hover any of them for the detail: sizes in GB, the processor, the full date.
+  Every design draws it in its own colours. Turn it off in Settings or with
+  `"statusBar": false` in `theme.json`
 - **Tabs you can rearrange** — drag one along the strip to reorder it, drop it
   on another Frost window to hand it over, or let go anywhere else to open it in
   a window of its own. A copy of the tab follows the cursor the whole way — over
@@ -556,6 +563,8 @@ for an installed build, in the repo's `config/` when running from source:
   found. The installer only ever runs when Frost quits, or when you press
   **Restart and install** in settings. With `check` off nothing is looked for and
   **Check now** is still there for when you want to ask.
+
+  `statusBar` (default `true`) shows the strip along the window's foot.
 
   `design` is `frost` (the default), `liquid`, `aurora`, `graphite` or `candy`. `accent`
   is Frost's accent colour; the other designs keep theirs in `accents`, one

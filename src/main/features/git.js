@@ -5,6 +5,7 @@ const { execFile, spawnSync } = require('child_process');
 const stalls = require('../stalls');
 
 const { STATUS_DIR } = require('../env');
+const { statusSummary } = require('../core/git');
 
 // ---------- git branch for tab titles ----------
 // Read .git/HEAD straight off disk: this runs on every shell prompt, and
@@ -172,6 +173,16 @@ async function snapshotBaseAsync(cwd, head) {
     fs.promises.unlink(tmp).catch(() => {});
   }
 }
+
+// The status bar's ↑ ● next to the branch. Asked every few seconds, so it
+// takes no optional lock: a background status must never make the user's own
+// `git commit` fail on index.lock. Not a repo, or no git: null, and the bar
+// shows the branch alone.
+ipcMain.handle('git:summary', async (_e, cwd) => {
+  if (typeof cwd !== 'string' || !cwd || !findGitDir(cwd)) return null;
+  const r = await gitRun(cwd, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch']);
+  return r.ok ? statusSummary(r.stdout) : null;
+});
 
 Object.assign(module.exports, {
   branchCache,

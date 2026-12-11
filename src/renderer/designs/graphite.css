@@ -1702,3 +1702,41 @@ body[data-design='graphite'][data-custom-accent] {
   --g-a-ledge: oklch(from var(--accent) calc(l - 0.3) c h);
   --g-on-a: oklch(from var(--accent) clamp(0.16, (0.66 - l) * 1000, 0.98) calc(c * 0.2) h);
 }
+
+/* ---------- status bar ----------
+   A screen-dark strip; the branch is the orange keycap, the clock a grey one. */
+
+body[data-design='graphite'] #statusbar {
+  margin: 0 10px 10px;
+  border-radius: 8px;
+  background: var(--g-screen);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  color: var(--g-dim);
+  font-family: var(--g-mono);
+}
+
+body[data-design='graphite'] .sb-branch {
+  border-radius: 6px;
+  background: var(--g-key-acc);
+  box-shadow: var(--g-key-acc-edge);
+  color: var(--g-on-a);
+}
+
+body[data-design='graphite'] .sb-branch b {
+  color: var(--g-on-a);
+}
+
+body[data-design='graphite'] .sb-clock {
+  border-radius: 6px;
+  background: var(--g-key);
+  box-shadow: var(--g-key-edge);
+}
+
+body[data-design='graphite'] .sb-exit {
+  background: var(--g-green);
+  box-shadow: 0 0 6px var(--g-green);
+}
+
+body[data-design='graphite'] .sb-meter {
+  background: var(--g-well);
+}

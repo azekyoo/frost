@@ -55,6 +55,7 @@ require('./features/open');
 require('./features/paths');
 require('./features/images');
 require('./features/peek');
+require('./features/sysstats');
 
 // --- app lifecycle ---
 

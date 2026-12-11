@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 
 const { zoomSteps, displayKeyOf, scaleBoundsTo, ZOOM_MIN, ZOOM_MAX } = require('../src/main/core/geometry');
 const { effectiveStatus, runsClaude, jsonLines } = require('../src/main/core/agents');
-const { unquotePath, treeStatus } = require('../src/main/core/git');
+const { unquotePath, treeStatus, statusSummary } = require('../src/main/core/git');
 const { cmpVersion } = require('../src/main/core/version');
 const { cleanLaunch } = require('../src/main/core/launch');
 const { stacksIn, shortUrl } = require('../src/main/core/profile');
@@ -158,4 +158,20 @@ test('profile stacks: samples in a window, grouped, builtins folded into their c
   assert.deepEqual(stacksIn(profile, 5000, 6000), { total: 0, stacks: [] });
   assert.equal(shortUrl('C:\\Program Files\\Frost\\resources\\app.asar\\src\\main\\stalls.js'), 'stalls.js');
   assert.equal(shortUrl('file:///C:/x/node_modules/node-pty/lib/index.js'), 'node-pty/lib/index.js');
+});
+
+test('git status summary counts ahead, behind and changed files', () => {
+  const out = [
+    '# branch.oid 594db03',
+    '# branch.head main',
+    '# branch.upstream origin/main',
+    '# branch.ab +2 -1',
+    '1 .M N... 100644 100644 100644 a b src/a.js',
+    '2 R. N... 100644 100644 100644 a b R100 new.js\told.js',
+    '? notes.txt',
+    ''
+  ].join('\n');
+  assert.deepStrictEqual(statusSummary(out), { ahead: 2, behind: 1, changed: 3 });
+  // no upstream: nothing to be ahead of; CRLF output reads the same
+  assert.deepStrictEqual(statusSummary('# branch.oid abc\r\n# branch.head topic\r\n'), { ahead: null, behind: null, changed: 0 });
 });

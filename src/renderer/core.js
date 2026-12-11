@@ -511,4 +511,5 @@ function applyTheme(theme, css) {
   }
   for (const tab of agentTabs()) applyAgentColumns(tab);
   syncSettingsUI();
+  syncStatusBar();
 }

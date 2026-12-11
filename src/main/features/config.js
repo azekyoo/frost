@@ -48,6 +48,9 @@ const DEFAULT_THEME = {
   // yesterday's tabs in it is a surprise, and the tabs it restores are empty
   // shells in the right directories rather than the work that was in them.
   restoreSession: false,
+  // the strip along the window's foot: branch, last command, CPU / memory /
+  // disk, clock (src/renderer/statusbar.js)
+  statusBar: true,
   // Off for the same reason: letters that freeze and shatter are a look to
   // choose, not one to find a terminal already wearing.
   typingGlow: false,
