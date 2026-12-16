@@ -14,12 +14,20 @@ const { createWindow } = late(require('./windows/window'), ['createWindow']);
 // therefore a window of its own: frameless, transparent, click-through, above
 // everything, and never focused, so it is a picture following the cursor and
 // nothing else. Kept between drags because creating one costs a visible frame.
+//
+// The picture is a capture of the real tab (capturePage on its rectangle), taken
+// as the drag starts, so it is the tab exactly as every design draws it rather
+// than a look-alike. It is only shown once the tab leaves the strip: along the
+// strip the tab itself moves, and a copy on top only hid it.
+
+const GHOST_PAD = 16; // room around the tab for its shadow, in screen pixels
 
 let ghostWin = null;
-let ghostKey = ''; // which tab it is showing, so it is not reloaded per move
 let ghostReady = false; // its page has loaded and can be talked to
 let ghostMode = ''; // the outline it should be showing: reorder | detach | merge
 let ghostSize = null; // the size it was shown at, so a move never has to ask for it
+let ghostTab = null; // the picture and its trimmings, pushed in once the page is ready
+let ghostSeq = 0; // a capture that finishes after the next drag began is dropped
 
 function ghostWindow() {
   if (ghostWin && !ghostWin.isDestroyed()) return ghostWin;
@@ -48,80 +56,89 @@ function ghostWindow() {
   // The drop must reach whatever is underneath, so the ghost is transparent to
   // the mouse as well as to the eye.
   ghostWin.setIgnoreMouseEvents(true);
-  // The outline is the one thing pushed into the page after it loads, and it is
-  // pushed from here as well: a mode that changed while the page was still
-  // loading would otherwise be lost, and asking during the load is what piles up
+  // What it shows is pushed into the page after it loads, and pushed from here
+  // as well: anything that changed while the page was still loading would
+  // otherwise be lost, and asking during the load is what piles up
   // did-stop-loading listeners — executeJavaScript parks each call behind one.
   ghostWin.webContents.on('did-finish-load', () => {
     ghostReady = true;
+    paintGhostTab();
     paintGhostMode();
   });
   ghostWin.on('closed', () => {
     ghostWin = null;
-    ghostKey = '';
     ghostReady = false;
     ghostMode = '';
     ghostSize = null;
   });
+  // The page never changes — only what is pushed into it — so it loads once.
+  ghostWin.loadFile(path.join(RENDERER_DIR, 'dragghost.html')).catch(() => {});
   return ghostWin;
 }
 
-function paintGhostMode() {
-  if (!ghostReady || !ghostWin || ghostWin.isDestroyed() || !ghostMode) return;
-  ghostWin.webContents
-    .executeJavaScript(`document.body.dataset.mode=${JSON.stringify(ghostMode)}`)
-    .catch(() => {}); // the window can go while the call is in flight
+function ghostRun(code) {
+  if (!ghostReady || !ghostWin || ghostWin.isDestroyed()) return;
+  ghostWin.webContents.executeJavaScript(code).catch(() => {}); // the window can go mid-call
 }
 
-// The renderer reports the ghost's position in its own CSS pixels, as it does
-// for a drop target: the conversion needs the window's zoom factor and content
-// origin, and main is what has both.
+function paintGhostMode() {
+  if (ghostMode) ghostRun(`document.body.dataset.mode=${JSON.stringify(ghostMode)}`);
+}
+
+function paintGhostTab() {
+  if (ghostTab) ghostRun(`showTab(${JSON.stringify(ghostTab)})`);
+}
+
+// The renderer reports positions in its own CSS pixels, as it does for a drop
+// target: the conversion needs the window's zoom factor and content origin, and
+// main is what has both.
 function toScreen(from, x, y) {
   const zoom = from.webContents.getZoomFactor() || 1;
   const origin = from.getContentBounds();
   return { x: Math.round(origin.x + x * zoom), y: Math.round(origin.y + y * zoom), zoom };
 }
 
-ipcMain.on('ghost:show', (event, { label, mode, x, y, width, height, accent, fg, bg, font }) => {
+function placeGhost(pt) {
+  ghostWin.setBounds({ x: pt.x - GHOST_PAD, y: pt.y - GHOST_PAD, ...ghostSize });
+}
+
+// The tab has left the strip: capture it and show the picture under the cursor.
+// Answered once it is up, so the renderer dims the tab it left behind only after
+// the capture — earlier, and the capture would be of the dimmed tab.
+ipcMain.handle('ghost:show', async (event, { rect, x, y, mode, radius, accent, bg }) => {
   const from = windowOf(event);
-  if (!from) return;
-  const w = ghostWindow();
-  const pt = toScreen(from, x, y);
-  ghostMode = mode || 'reorder';
-  // The label and the colours are in the URL, so they only cost a load when the
-  // tab being dragged is a different one from last time
-  const key = [label, accent, fg, bg, font].join('|');
-  if (key !== ghostKey) {
-    ghostKey = key;
-    ghostReady = false;
-    const params = new URLSearchParams({
-      label: String(label || '').slice(0, 80),
-      mode: mode || 'reorder',
-      accent: accent || '',
-      fg: fg || '',
-      bg: bg || '',
-      font: String(font || '').slice(0, 120)
-    });
-    w.loadFile(path.join(RENDERER_DIR, 'dragghost.html'), {
-      search: params.toString()
-    }).catch(() => {});
-  } else {
-    // Same tab as last drag, so the page is still the right one — only the
-    // outline may have moved on since
-    paintGhostMode();
-  }
-  ghostSize = {
-    width: Math.max(60, Math.round((width || 160) * pt.zoom)),
-    height: Math.max(20, Math.round((height || 34) * pt.zoom))
+  if (!from || !rect) return false;
+  const seq = ++ghostSeq;
+  const win = ghostWindow();
+  const zoom = from.webContents.getZoomFactor() || 1;
+  const w = Math.max(1, Math.round((rect.width || 160) * zoom));
+  const h = Math.max(1, Math.round((rect.height || 34) * zoom));
+  const image = await from.webContents
+    .capturePage({ x: Math.round(rect.x * zoom), y: Math.round(rect.y * zoom), width: w, height: h })
+    .catch(() => null);
+  // the drag ended, or another began, while the capture was being taken
+  if (seq !== ghostSeq || win.isDestroyed() || from.isDestroyed() || !image || image.isEmpty()) return false;
+  ghostTab = {
+    src: image.toDataURL(),
+    width: w,
+    height: h,
+    pad: GHOST_PAD,
+    radius: Math.round((radius || 0) * zoom),
+    accent: accent || '',
+    bg: bg || ''
   };
-  w.setBounds({ x: pt.x, y: pt.y, ...ghostSize });
-  if (!w.isVisible()) w.showInactive(); // showInactive: the drag keeps its window
+  ghostSize = { width: w + GHOST_PAD * 2, height: h + GHOST_PAD * 2 };
+  ghostMode = mode || 'detach';
+  paintGhostTab();
+  paintGhostMode();
+  placeGhost(toScreen(from, x, y));
+  if (!win.isVisible()) win.showInactive(); // showInactive: the drag keeps its window
+  return true;
 });
 
 ipcMain.on('ghost:move', (event, { x, y, mode }) => {
   const from = windowOf(event);
-  if (!from || !ghostWin || ghostWin.isDestroyed() || !ghostWin.isVisible()) return;
-  const pt = toScreen(from, x, y);
+  if (!from || !ghostWin || ghostWin.isDestroyed() || !ghostWin.isVisible() || !ghostSize) return;
   // The size it was shown at is set again on every move, rather than moving it
   // and leaving the size alone. setPosition is not position-only: it is a
   // setBounds carrying the size it reads back off the window, and a rectangle
@@ -131,8 +148,7 @@ ipcMain.on('ghost:move', (event, { x, y, mode }) => {
   // and it grew across the screen for as long as the drag lasted. Passing the
   // size we already know never reads anything back, so there is nothing to
   // multiply.
-  if (ghostSize) ghostWin.setBounds({ x: pt.x, y: pt.y, ...ghostSize });
-  else ghostWin.setPosition(pt.x, pt.y);
+  placeGhost(toScreen(from, x, y));
   // Moving is every mouse move; repainting is only when what the drop would do
   // actually changes, which is a handful of times per drag at most.
   if (mode && mode !== ghostMode) {
@@ -142,7 +158,11 @@ ipcMain.on('ghost:move', (event, { x, y, mode }) => {
 });
 
 ipcMain.on('ghost:hide', () => {
+  ghostSeq++; // a capture still being taken must not show up after this
   if (ghostWin && !ghostWin.isDestroyed() && ghostWin.isVisible()) ghostWin.hide();
+  // emptied too, so the next drag's first frame is not this tab's picture
+  ghostTab = null;
+  ghostRun('showTab(null)');
 });
 
 // Which window a tab would land in if it were dropped now. Only main can answer

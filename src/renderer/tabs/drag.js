@@ -5,11 +5,15 @@
 // strip is the app's own chrome, and native drag brings a ghost image, a
 // drop-effect cursor and no say over either.
 //
-// What follows the cursor is a copy of the tab drawn in a window of its own,
-// asked for over IPC — not an element in this page. A page cannot paint outside
-// its window, so an in-page copy vanished at the window edge, which is precisely
-// where dragging a tab out becomes interesting. The tab left behind stays as a
-// dimmed placeholder showing where it would land if the drag ended here.
+// Along the strip nothing follows the cursor: the tab itself moves from slot to
+// slot, so a copy on top of it only hid what was happening. Once the tab is
+// pulled off the strip (or over another window), a picture of it follows the
+// cursor, in a window of its own asked for over IPC — a page cannot paint
+// outside its window, so an in-page copy vanished at the window edge, which is
+// precisely where dragging a tab out becomes interesting. The picture is a
+// capture of the real tab, taken as the drag starts, so it looks exactly like
+// the tab in every design. The tab left behind is dimmed only while its picture
+// is away.
 
 const DRAG_SLOP = 5; // enough that a click with a shaky hand is still a click
 const DETACH_DISTANCE = 56; // below the strip: far enough not to be a wobble
@@ -18,7 +22,7 @@ const DROP_PROBE_MS = 80; // how often to ask main what is under the pointer
 const tabDrag = {
   tab: null,
   el: null,
-  ghost: false, // whether the overlay window is currently showing
+  ghost: false, // whether the picture of the tab is currently showing
   width: 0, // the dragged tab's size, so the copy matches it
   height: 0,
   grabX: 0, // where in the tab it was grabbed, so the copy sits under the cursor
@@ -62,33 +66,67 @@ function beginTabDrag(ev, tab) {
   window.addEventListener('mouseup', endTabDrag, { once: true });
 }
 
-// The overlay is told the colours rather than reading the theme itself: it is a
-// separate window with no idea what this one looks like, and a tab that does not
-// match the strip it came from reads as a different object.
-function ghostPaint() {
+// The picture is taken the moment the tab leaves the strip, not when the drag
+// starts: a drag that stays a reorder never needs one. Until then the tab looks
+// like itself (dimming waits for the capture), so what main captures is the
+// real tab in whatever design is on. The overlay is a separate window with no
+// idea what this one looks like, so it is also told the accent (for the
+// detach/merge outline), the corner radius, and a colour to sit a see-through
+// tab on: in a glass design a tab is partly the window's material, which the
+// capture cannot carry.
+// A fast drag leaves the strip while tabs are still sliding from the last
+// reorder, and the capture is taken a frame or two after the request: a
+// rectangle measured mid-slide no longer covers the tab by then, and the
+// picture came out cut. So the slides are ended first, and the rectangle is
+// measured only once that settled strip has been painted.
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+async function showDragGhost() {
+  const d = tabDrag;
+  const session = d.session;
+  for (const n of el.tabstrip.children) {
+    n.getAnimations().forEach((a) => a.id === 'motion-tab-slide' && a.finish());
+  }
+  await nextFrame();
+  await nextFrame();
+  if (tabDrag.session !== session || !tabDrag.ghost || !d.el) return false;
+  const r = d.el.getBoundingClientRect();
   const t = state.theme || {};
   // the accent on show, which under another design is that design's own
   const accent = getComputedStyle(document.body).getPropertyValue('--accent').trim();
-  return {
+  return api.ghostShow({
+    rect: { x: r.left, y: r.top, width: r.width, height: r.height },
+    x: d.lastX - d.grabX,
+    y: d.lastY - d.grabY,
+    mode: d.mode,
+    radius: parseFloat(getComputedStyle(d.el).borderTopLeftRadius) || 0,
     accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : t.accent || '#80a8ff',
-    fg: t.terminal?.foreground || '#ffffff',
-    bg: t.terminal?.background || '#24262e',
-    font: t.font?.family || ''
-  };
+    bg: t.terminal?.background || '#24262e'
+  });
 }
 
-function showDragGhost(ev) {
+// Off the strip: show the tab's picture and dim the one left behind. Back over
+// the strip: hide the picture, the tab is in plain view again.
+function syncDragGhost() {
   const d = tabDrag;
-  api.ghostShow({
-    label: tabLabel(d.tab),
-    mode: d.mode,
-    x: ev.clientX - d.grabX,
-    y: ev.clientY - d.grabY,
-    width: d.width,
-    height: d.height,
-    ...ghostPaint()
-  });
-  d.ghost = true;
+  const away = d.mode !== 'reorder';
+  if (away && !d.ghost) {
+    d.ghost = true;
+    const { session, el: node } = d;
+    showDragGhost()
+      .then(() => {
+        if (tabDrag.session !== session || !tabDrag.ghost) return;
+        node.classList.add('away');
+        syncDragGhost(); // the pointer has moved on while the capture was taken
+      })
+      .catch(() => {});
+  } else if (!away && d.ghost) {
+    api.ghostHide();
+    d.ghost = false;
+    d.el?.classList.remove('away');
+  } else if (away) {
+    api.ghostMove({ x: d.lastX - d.grabX, y: d.lastY - d.grabY, mode: d.mode });
+  }
 }
 
 // What the drag means right now. Another window under the pointer wins over
@@ -113,13 +151,8 @@ function wantsOwnWindow(x, y) {
 }
 
 // Position and outline travel together: both are what the copy is saying.
-function moveDragGhost() {
-  const d = tabDrag;
-  if (!d.ghost) return;
-  api.ghostMove({ x: d.lastX - d.grabX, y: d.lastY - d.grabY, mode: d.mode });
-}
-
-const paintDragGhost = moveDragGhost;
+const moveDragGhost = syncDragGhost;
+const paintDragGhost = syncDragGhost;
 
 // Only main can say what is under the pointer: a window knows nothing about the
 // others, and the one being dropped onto is a different process, which never
@@ -160,7 +193,6 @@ function onTabDragMove(ev) {
     d.lastX = ev.clientX;
     d.lastY = ev.clientY;
     d.mode = dragModeFor(ev.clientX, ev.clientY);
-    showDragGhost(ev);
     startDropProbe();
   }
   d.lastX = ev.clientX;
@@ -202,7 +234,7 @@ async function endTabDrag(ev) {
   clearInterval(tabDrag.timer);
   tabDrag.timer = null;
   const { tab, el: node, ghost, live, moved } = tabDrag;
-  node?.classList.remove('dragging');
+  node?.classList.remove('dragging', 'away');
   if (ghost) api.ghostHide();
   tabDrag.tab = null;
   tabDrag.el = null;

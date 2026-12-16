@@ -196,20 +196,12 @@ async function drag(c, from, to, { steps = 8, midway = null, onStep = null, hold
     const ids = await w1.eval('state.tabs.map((t) => t.id)');
     const first = await w1.eval(tabRect(0));
     const third = await w1.eval(tabRect(2));
-    let ghostSeen = null;
-    const sizes = [];
+    let reorderSeen = null;
     await drag(w1, first, { x: third.x, y: third.y }, {
-      onStep: async (i) => {
-        if (i === 3 || i === 8) sizes.push(await ghostSize());
-      },
       midway: async () => {
-        const ghost = await ghostTarget();
-        ghostSeen = ghost
-          ? {
-              title: ghost.title,
-              placeholder: await w1.eval('Boolean(document.querySelector(".tab.dragging"))')
-            }
-          : null;
+        reorderSeen = await w1.eval(
+          '({ ghost: tabDrag.ghost, dragging: Boolean(document.querySelector(".tab.dragging")), away: Boolean(document.querySelector(".tab.away")) })'
+        );
       }
     });
     await sleep(400);
@@ -221,14 +213,12 @@ async function drag(c, from, to, { steps = 8, midway = null, onStep = null, hold
     );
     const domOrder = await w1.eval('[...el.tabstrip.children].map((n) => n.tabData.id)');
     check('the strip and the tab list agree afterwards', domOrder.join(',') === after.join(','), domOrder.join(','));
-    check('a copy of the tab follows the cursor', Boolean(ghostSeen), JSON.stringify(ghostSeen));
     check(
-      'and it is the same size at the end of the drag as at the start',
-      sizes.length === 2 && sizes[0] && sizes[0] === sizes[1],
-      sizes.join(' then ')
+      'along the strip no copy follows the cursor, the tab itself moves',
+      reorderSeen?.dragging === true && reorderSeen.ghost === false && reorderSeen.away === false,
+      JSON.stringify(reorderSeen)
     );
-    check('and the tab it came from is left as a placeholder', ghostSeen?.placeholder === true);
-    check('no placeholder is left once dropped', (await w1.eval('!document.querySelector(".tab.dragging")')) === true);
+    check('no dragging tab is left once dropped', (await w1.eval('!document.querySelector(".tab.dragging")')) === true);
 
     // A strip node for a tab that is no longer in the tab list used to make the
     // reorder count positions in the wrong list: every position after the stale
@@ -321,7 +311,38 @@ async function drag(c, from, to, { steps = 8, midway = null, onStep = null, hold
     const moving = await w1.eval(tabRect(2));
     // held at the end: the drop target is asked for over IPC, and the answer
     // has to be in before the button comes up
-    await drag(w1, moving, { x: moving.x, y: moving.bottom + 160 }, { hold: 400 });
+    let detachSeen = null;
+    const sizes = [];
+    await drag(w1, moving, { x: moving.x, y: moving.bottom + 160 }, {
+      hold: 400,
+      onStep: async (i) => {
+        if (i === 5 || i === 8) sizes.push(await ghostSize());
+      },
+      midway: async () => {
+        const ghost = await ghostTarget();
+        let picture = false;
+        if (ghost?.webSocketDebuggerUrl) {
+          const c = connect(ghost.webSocketDebuggerUrl);
+          await c.ready;
+          await c.send('Runtime.enable');
+          picture = await c.eval(
+            '/^data:image\\/png/.test(document.querySelector("#tab img").src) && getComputedStyle(document.querySelector("#tab")).display !== "none"'
+          );
+        }
+        detachSeen = {
+          ghost: await w1.eval('tabDrag.ghost'),
+          away: await w1.eval('Boolean(document.querySelector(".tab.dragging.away"))'),
+          picture
+        };
+      }
+    });
+    check('off the strip, a picture of the tab follows the cursor', detachSeen?.ghost === true && detachSeen.picture === true, JSON.stringify(detachSeen));
+    check('and the tab it came from is left as a dimmed placeholder', detachSeen?.away === true);
+    check(
+      'and the picture is the same size at the end of the drag as earlier',
+      sizes.length === 2 && sizes[0] && sizes[0] === sizes[1],
+      sizes.join(' then ')
+    );
     await sleep(4500);
 
     const leftBehind = await w1.eval('state.tabs.length');

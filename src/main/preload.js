@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   tabDetach: (payload) => ipcRenderer.send('tab:detach', payload),
   tabPending: () => ipcRenderer.invoke('tab:pending'),
   tabDropTarget: (point) => ipcRenderer.invoke('tab:dropTarget', point),
-  ghostShow: (info) => ipcRenderer.send('ghost:show', info),
+  ghostShow: (info) => ipcRenderer.invoke('ghost:show', info),
   ghostMove: (info) => ipcRenderer.send('ghost:move', info),
   ghostHide: () => ipcRenderer.send('ghost:hide'),
   tabMoveTo: (frostId, payload) => ipcRenderer.send('tab:moveTo', { frostId, payload }),

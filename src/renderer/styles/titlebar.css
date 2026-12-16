@@ -139,14 +139,17 @@
   font-weight: 500;
 }
 
-/* The tab left in the strip while its copy is under the cursor: a hole in the
-   order rather than a tab, since the real one is visibly elsewhere. */
+/* A tab being dragged along the strip is itself the thing moving: it keeps its
+   look. Only once its picture is off the strip is it left as a dimmed hole. */
 .tab.dragging {
-  opacity: 0.32;
   cursor: grabbing;
 }
 
-.tab.dragging .close {
+.tab.dragging.away {
+  opacity: 0.32;
+}
+
+.tab.dragging.away .close {
   opacity: 0;
 }
 

@@ -2,11 +2,12 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <!-- The tab that follows the cursor while one is being dragged. It lives in a
-         window of its own because a page cannot draw outside the window it is in,
-         and this one has to cross the desktop and pass over other Frost windows.
-         Everything about it comes in as query parameters, since the window is
-         reused for every drag and has no script channel of its own. -->
+    <!-- The tab that follows the cursor once it is pulled off the strip. It lives
+         in a window of its own because a page cannot draw outside the window it
+         is in, and this one has to cross the desktop and pass over other Frost
+         windows. What it shows is a capture of the real tab, pushed in by the
+         main process (showTab) at the start of every drag; the window is loaded
+         once and reused. -->
     <style>
       html,
       body {
@@ -17,56 +18,60 @@
       }
 
       #tab {
+        position: absolute;
         box-sizing: border-box;
-        display: flex;
-        align-items: center;
-        height: 100%;
-        padding: 0 12px;
-        border-radius: 9px;
-        font-size: 12.5px;
-        font-weight: 500;
-        font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
-        white-space: nowrap;
         overflow: hidden;
-        color: #fff;
-        background: #24262e;
-        /* the lifted tab keeps the strip's glass edge: lit along the top */
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-          0 12px 28px rgba(0, 0, 0, 0.45);
+        display: none;
+        /* lifted off the strip */
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
       }
 
-      #label {
-        overflow: hidden;
-        text-overflow: ellipsis;
+      #tab img {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
 
       /* Far from any window: letting go opens it in one of its own */
       body[data-mode='detach'] #tab {
         outline: 1px dashed var(--accent);
-        outline-offset: -2px;
+        outline-offset: -1px;
       }
 
       /* Over another Frost window, which will take the tab */
       body[data-mode='merge'] #tab {
         outline: 1px solid var(--accent);
-        outline-offset: -2px;
+        outline-offset: -1px;
       }
     </style>
   </head>
   <body>
-    <div id="tab"><span id="label"></span></div>
+    <div id="tab"><img alt="" /></div>
     <script>
-      // Only ever read as text or assigned to a style property — never inserted
-      // as markup — so a title from terminal output cannot become anything else.
-      const q = new URLSearchParams(location.search);
-      const hex = (value, fallback) => (/^#[0-9a-fA-F]{3,8}$/.test(value || '') ? value : fallback);
       const tab = document.getElementById('tab');
-      document.getElementById('label').textContent = q.get('label') || '';
-      document.documentElement.style.setProperty('--accent', hex(q.get('accent'), '#80a8ff'));
-      tab.style.color = hex(q.get('fg'), '#ffffff');
-      tab.style.background = hex(q.get('bg'), '#24262e');
-      if (q.get('font')) tab.style.fontFamily = q.get('font');
-      document.body.dataset.mode = q.get('mode') || 'reorder';
+      const img = tab.querySelector('img');
+      const hex = (value, fallback) => (/^#[0-9a-fA-F]{3,8}$/.test(value || '') ? value : fallback);
+      const px = (n) => `${Math.max(0, Number(n) || 0)}px`;
+
+      // Only ever assigned to style properties and an image source — never
+      // inserted as markup. The source is a PNG data URL made by capturePage.
+      window.showTab = (t) => {
+        if (!t || !/^data:image\/png;base64,/.test(t.src || '')) {
+          tab.style.display = 'none';
+          img.removeAttribute('src');
+          return;
+        }
+        img.src = t.src;
+        tab.style.left = px(t.pad);
+        tab.style.top = px(t.pad);
+        tab.style.width = px(t.width);
+        tab.style.height = px(t.height);
+        tab.style.borderRadius = px(t.radius);
+        // a see-through tab (glass designs) sits on the window colour it was on
+        tab.style.background = hex(t.bg, '#24262e');
+        document.documentElement.style.setProperty('--accent', hex(t.accent, '#80a8ff'));
+        tab.style.display = 'block';
+      };
     </script>
   </body>
 </html>
