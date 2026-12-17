@@ -32,6 +32,9 @@ body[data-design='liquid'] {
      bright along the top, softer down the sides and lit again at the foot —
      the way a thick pane of glass catches a room's light on both edges. */
   --ice: rgba(46, 52, 78, 0.5);
+  /* a TUI's dark panels in the terminal (base.css) */
+  --term-panel: rgba(20, 24, 40, 0.28);
+  --term-panel-raised: rgba(255, 255, 255, 0.1);
   --ice-strong: rgba(36, 42, 66, 0.66);
   --ice-blur: blur(calc(34px / var(--ui-zoom, 1))) saturate(1.9);
   --ice-edge: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.2),

@@ -46,6 +46,9 @@ body[data-design='terminal'] {
 
   /* no glass: menus and panels are solid black with a 1px rule */
   --ice: var(--t-bg);
+  /* a TUI's dark panels in the terminal (base.css) */
+  --term-panel: #1f1f1f;
+  --term-panel-raised: #2a2a2a;
   --ice-strong: var(--t-bg);
   --ice-blur: none;
   --ice-edge: inset 0 0 0 1px var(--t-line-strong);

@@ -202,7 +202,7 @@ async function createPane(opts = {}) {
     node.oscTitle = adopt.oscTitle || null;
     // Before the replayed output, which main is already sending: it belongs
     // after everything the old window had on screen.
-    if (adopt.text) term.write(adopt.text);
+    if (adopt.text) term.write(glassPanelOutput(node, adopt.text));
   }
   node.ptyId = ptyId;
   node.profileId = profileId;

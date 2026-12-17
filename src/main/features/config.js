@@ -32,6 +32,9 @@ const DEFAULT_THEME = {
   // PowerShell error came out pastel pink rather than red. The palette below is
   // chosen to be readable over glass on its own, so nothing has to be recoloured.
   minContrast: 1,
+  // Dark grey panels that TUIs paint in 24-bit colour (Claude Code's /btw) are
+  // drawn as a lighter sheet of glass instead of a solid slab. Dark mode only.
+  glassPanels: true,
   // Off by default, which is the opposite of what a terminal usually wants. The
   // GPU renderer rasterises each glyph once into a texture atlas and blends it
   // over whatever is behind the window; every pane in Frost is transparent, so

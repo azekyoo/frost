@@ -93,7 +93,8 @@ api.onZoom(({ factor }) => {
 // ---------- pty events ----------
 
 api.onPtyData(({ id, data }) => {
-  panesByPty.get(id)?.term.write(data);
+  const node = panesByPty.get(id);
+  if (node) node.term.write(glassPanelOutput(node, data));
 });
 
 api.onPtyExit(({ id }) => {

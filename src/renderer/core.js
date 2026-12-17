@@ -418,10 +418,116 @@ watchPixelRatio();
 
 function xtermTheme(theme) {
   const t = theme.terminal || {};
-  return {
+  const out = {
     ...t,
     background: 'rgba(0,0,0,0)' // acrylic tint comes from the page, not xterm
   };
+  if (glassPanelsOn(theme)) {
+    // xterm's 16..255 table, with the dark end of the grey ramp handed to the
+    // design: whatever the user set stays, only these five slots change
+    const css = getComputedStyle(document.body);
+    const panel = css.getPropertyValue('--term-panel').trim() || 'rgba(8, 10, 18, 0.3)';
+    const raised = css.getPropertyValue('--term-panel-raised').trim() || 'rgba(255, 255, 255, 0.07)';
+    const ext = Array.isArray(t.extendedAnsi) ? t.extendedAnsi.slice() : [];
+    for (const slot of [233, 234, 235]) ext[slot - 16] = panel;
+    for (const slot of [236, 237]) ext[slot - 16] = raised;
+    for (let i = 0; i < ext.length; i++) if (ext[i] === undefined) ext[i] = XTERM_256[i + 16];
+    out.extendedAnsi = ext;
+  }
+  return out;
+}
+
+// ---------- glass panels ----------
+// Claude Code (/btw and its question row) and other TUIs paint panels with a
+// fixed dark grey in 24-bit colour, which has no alpha: on a glass pane that is
+// a flat grey slab. In dark mode such a fill is rewritten to the nearest slot of
+// xterm's grey ramp (233..237), and xtermTheme gives those slots the design's
+// --term-panel / --term-panel-raised, so the panel is a sheet of the same glass.
+// Under reverse video the fill becomes the text colour, and a see-through glyph
+// is an invisible one (Claude Code's hovered close button), so while reverse is
+// on the real grey is kept. Light mode and theme.glassPanels === false leave the
+// bytes alone.
+// xterm's own 256-colour values, to fill the slots the table doesn't change
+const XTERM_256 = (() => {
+  const c = [];
+  const lv = [0, 95, 135, 175, 215, 255];
+  const h = v => v.toString(16).padStart(2, '0');
+  for (let i = 0; i < 16; i++) c.push(null);
+  for (let i = 0; i < 216; i++) c.push('#' + h(lv[Math.floor(i / 36)]) + h(lv[Math.floor(i / 6) % 6]) + h(lv[i % 6]));
+  for (let i = 0; i < 24; i++) c.push('#' + h(8 + i * 10).repeat(3));
+  return c;
+})();
+
+function glassPanelsOn(theme) {
+  return theme?.glassPanels !== false && (theme?.colorMode || 'dark') !== 'light';
+}
+
+// The grey a background parameter run names, if it is one to rewrite.
+function panelGrey(p, i) {
+  const r = +p[i + 2], g = +p[i + 3], b = +p[i + 4];
+  return r === g && g === b && r >= 13 && r <= 62 ? r : null;
+}
+const greySlot = v => String(232 + Math.round((v - 8) / 10));
+
+// One SGR's parameters, rewritten, with the pane's reverse/grey state carried
+// along (st.rev: reverse video on; st.grey: the panel grey now set as background).
+function glassSgr(params, st) {
+  const p = params === '' ? ['0'] : params.split(';');
+  const out = [];
+  for (let i = 0; i < p.length; i++) {
+    const n = p[i];
+    if ((n === '38' || n === '48' || n === '58') && (p[i + 1] === '5' || p[i + 1] === '2')) {
+      const len = p[i + 1] === '5' ? 3 : 5;
+      const run = p.slice(i, i + len);
+      if (n === '48') {
+        const v = len === 5 ? panelGrey(p, i) : null;
+        st.grey = v;
+        if (v !== null && !st.rev) run.splice(1, 4, '5', greySlot(v));
+      }
+      out.push(...run);
+      i += len - 1;
+      continue;
+    }
+    out.push(n);
+    if (n === '0' || n === '') {
+      st.rev = false;
+      st.grey = null;
+    } else if (n === '49') st.grey = null;
+    else if (n === '7' && !st.rev) {
+      st.rev = true;
+      if (st.grey !== null) out.push('48', '2', String(st.grey), String(st.grey), String(st.grey));
+    } else if (n === '27' && st.rev) {
+      st.rev = false;
+      if (st.grey !== null) out.push('48', '5', greySlot(st.grey));
+    } else if (/^4[0-7]$|^10[0-7]$/.test(n)) st.grey = null;
+  }
+  return out.join(';');
+}
+
+// Output for one pane, with the fills rewritten. An escape cut off at the end of
+// a chunk waits in node.sgrTail for the next one, so a split SGR is still seen whole.
+function glassPanelOutput(node, data) {
+  if (node.sgrTail) {
+    data = node.sgrTail + data;
+    node.sgrTail = '';
+  }
+  const st = node.sgrState || (node.sgrState = { rev: false, grey: null });
+  if (!glassPanelsOn(state.theme)) {
+    st.rev = false;
+    st.grey = null;
+    return data;
+  }
+  const cut = data.match(/\x1b(\[[0-9;]*)?$/);
+  if (cut) {
+    node.sgrTail = cut[0];
+    data = data.slice(0, cut.index);
+  }
+  // nothing to rewrite and no state to follow: the bytes go through as they are
+  if (st.grey === null && !st.rev && !data.includes('48;2;') && !/[[;]7[;m]/.test(data)) return data;
+  return data.replace(/\x1b\[([0-9;]*)m/g, (all, params) => {
+    const next = glassSgr(params, st);
+    return next === params ? all : '\x1b[' + next + 'm';
+  });
 }
 
 // How much of what has scrolled off the top is kept. It is memory, and wide

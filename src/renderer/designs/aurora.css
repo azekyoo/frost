@@ -36,6 +36,9 @@ body[data-design='aurora'] {
   --surface-3: rgba(150, 170, 255, 0.14);
 
   --ice: rgba(8, 10, 24, 0.86);
+  /* a TUI's dark panels in the terminal (base.css) */
+  --term-panel: rgba(8, 10, 24, 0.35);
+  --term-panel-raised: rgba(255, 255, 255, 0.07);
   --ice-strong: rgba(7, 9, 22, 0.92);
   --ice-blur: blur(calc(34px / var(--ui-zoom, 1))) saturate(1.5);
   --ice-edge: inset 0 0 0 1px rgba(160, 180, 255, 0.14);

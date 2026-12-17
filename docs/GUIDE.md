@@ -515,7 +515,7 @@ lands on the same key on every keyboard layout.
 Created with defaults on first run, all hot-reloading. In `%APPDATA%\Frost\config`
 for an installed build, in the repo's `config/` when running from source:
 
-- `config/theme.json` — material, colors, blur, tint, `glassReadability`, fonts, cursor, `scroll`, padding,
+- `config/theme.json` — material, colors, blur, tint, `glassReadability`, `glassPanels` (dark grey TUI panels such as Claude Code's `/btw` drawn as glass), fonts, cursor, `scroll`, padding,
   corner radii, start directory, ANSI palette, agent auto-detect, and
   `profiles` / `defaultProfile`:
 

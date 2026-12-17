@@ -272,6 +272,9 @@ body[data-design='candy'] {
     rgba(10, 12, 24, 0.6);
   --cs-rim: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   --cs-lift: 0 14px 32px -18px rgba(0, 0, 0, 0.55);
+  /* a TUI's dark panels in the terminal (base.css) */
+  --term-panel: rgba(10, 12, 24, 0.3);
+  --term-panel-raised: rgba(255, 255, 255, 0.1);
 }
 
 body[data-design='candy'] .tab-content > .pane,
