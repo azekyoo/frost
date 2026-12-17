@@ -3,6 +3,29 @@
 Notable changes per release. Dates are release dates; versions follow
 [semver](https://semver.org), where 0.x minor bumps are free to change defaults.
 
+## 3.3.0 — 2026-12-17
+
+### Added
+
+- **Claude Code's `/btw` panel is glass.** Claude Code paints side panels, such
+  as the new `/btw` one, in a fixed dark grey, which Frost drew as a solid slab
+  over the glass. Those greys are now a sheet of each design's own glass:
+  smoked on Frost, Liquid Glass, Aurora Night, Graphite Studio and Candy Swirl,
+  solid greys on Classic Terminal. Any other program's dark grey panels get the
+  same treatment. Light mode is unchanged, and `"glassPanels": false` in
+  theme.json turns it off.
+
+### Changed
+
+- **Dragging a tab out shows the real tab.** Off the tab strip, the picture
+  that follows the cursor is a capture of the tab itself, so it matches every
+  design. Reordering along the strip moves the tab with no copy on top.
+
+### Fixed
+
+- **The close button on Claude Code's `/btw` panel shows its `✕` on hover**
+  instead of a blank light square.
+
 ## 3.2.0 — 2026-12-11
 
 ### Added
