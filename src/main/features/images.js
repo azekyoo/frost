@@ -2,6 +2,10 @@ const { app, clipboard, ipcMain, net, protocol } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { promisify } = require('util');
+const zlib = require('zlib');
+
+const { pngFile, pngRows } = require('../core/png');
 
 const { late } = require('../late');
 // paths.js requires this module back (Peek reads pictures through readImage)
@@ -17,6 +21,7 @@ const { resolveTarget } = late(require('./paths'), ['resolveTarget']);
 const IMAGE_DIR = path.join(app.getPath('temp'), 'frost-images');
 const IMAGE_TTL = 24 * 60 * 60 * 1000;
 const IMAGE_MAX = 32 * 1024 * 1024;
+const deflate = promisify(zlib.deflate);
 const IMAGE_EXT = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
@@ -82,11 +87,17 @@ ipcMain.handle('image:fromUrl', async (_e, url) => {
 // Ctrl+V with a screenshot on the clipboard. Chromium's async clipboard API
 // would need a permission prompt and misses formats Windows apps actually
 // write; Electron's clipboard reads the same DIB the Snipping Tool puts there.
-ipcMain.handle('image:fromClipboard', () => {
+// toPNG would compress on this thread (0.9 s for a large screenshot); the rows
+// are laid out here and compressed on zlib's pool thread instead (core/png.js).
+ipcMain.handle('image:fromClipboard', async () => {
   try {
     const img = clipboard.readImage();
     if (img.isEmpty()) return null;
-    return saveImage(img.toPNG(), '.png');
+    const { width, height } = img.getSize(1);
+    const bgra = img.toBitmap({ scaleFactor: 1 });
+    if (bgra.length !== width * height * 4) return saveImage(img.toPNG(), '.png');
+    const idat = await deflate(pngRows(bgra, width, height));
+    return saveImage(pngFile(width, height, idat, zlib.crc32), '.png');
   } catch {
     return null;
   }

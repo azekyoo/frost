@@ -23,6 +23,7 @@ core/          pure logic, no Electron, no files, no processes; unit-tested (npm
   version.js     release version comparison
   launch.js      what a second Frost process hands over
   profile.js     the call stacks a stretch of a V8 CPU profile spent its time in (stalls.js's frozen stack)
+  png.js         a PNG from raw pixels, compressed by the caller (pasted images, off the main thread)
 
 features/      one area each; owns its state and its IPC channels; Electron is fine, OS-specific code is not
   config.js        theme.json / keybindings / agents.json: defaults, reading, first-run files

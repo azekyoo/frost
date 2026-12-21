@@ -11,6 +11,8 @@ const { unquotePath, treeStatus, statusSummary } = require('../src/main/core/git
 const { cmpVersion } = require('../src/main/core/version');
 const { cleanLaunch } = require('../src/main/core/launch');
 const { stacksIn, shortUrl } = require('../src/main/core/profile');
+const { pngRows, pngFile } = require('../src/main/core/png');
+const zlib = require('node:zlib');
 
 test('zoom steps land on whole or half device pixels', () => {
   assert.deepEqual(zoomSteps(1), [1, 1.5, 2, 2.5, 3]);
@@ -174,4 +176,40 @@ test('git status summary counts ahead, behind and changed files', () => {
   assert.deepStrictEqual(statusSummary(out), { ahead: 2, behind: 1, changed: 3 });
   // no upstream: nothing to be ahead of; CRLF output reads the same
   assert.deepStrictEqual(statusSummary('# branch.oid abc\r\n# branch.head topic\r\n'), { ahead: null, behind: null, changed: 0 });
+});
+
+test('a pasted image becomes a valid RGBA PNG with its pixels unchanged', () => {
+  const w = 3, h = 2;
+  // B, G, R, A as toBitmap gives them; the last pixel half transparent (premultiplied)
+  const px = [[10, 20, 30, 255], [0, 0, 255, 255], [255, 255, 255, 255], [1, 2, 3, 255], [0, 0, 0, 0], [50, 25, 100, 128]];
+  const bgra = Buffer.from(px.flat());
+  const file = pngFile(w, h, zlib.deflateSync(pngRows(bgra, w, h)), zlib.crc32);
+  assert.deepEqual([...file.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  // walk the chunks, checking each CRC
+  const chunks = {};
+  for (let at = 8; at < file.length; ) {
+    const len = file.readUInt32BE(at);
+    const type = file.toString('latin1', at + 4, at + 8);
+    const data = file.subarray(at + 8, at + 8 + len);
+    assert.equal(file.readUInt32BE(at + 8 + len), zlib.crc32(file.subarray(at + 4, at + 8 + len)) >>> 0, type + ' crc');
+    chunks[type] = data;
+    at += 12 + len;
+  }
+  assert.deepEqual(Object.keys(chunks), ['IHDR', 'IDAT', 'IEND']);
+  assert.equal(chunks.IHDR.readUInt32BE(0), w);
+  assert.equal(chunks.IHDR.readUInt32BE(4), h);
+  assert.deepEqual([...chunks.IHDR.subarray(8)], [8, 6, 0, 0, 0]);
+  // undo the Up filter and compare with the pixels as straight RGBA
+  const raw = zlib.inflateSync(chunks.IDAT);
+  const rgba = [];
+  let above = Buffer.alloc(w * 4);
+  for (let y = 0; y < h; y++) {
+    const row = raw.subarray(y * (w * 4 + 1), (y + 1) * (w * 4 + 1));
+    assert.equal(row[0], 2);
+    const line = Buffer.alloc(w * 4);
+    for (let i = 0; i < w * 4; i++) line[i] = (row[1 + i] + above[i]) & 255;
+    for (let i = 0; i < w * 4; i += 4) rgba.push([...line.subarray(i, i + 4)]);
+    above = line;
+  }
+  assert.deepEqual(rgba, [[30, 20, 10, 255], [255, 0, 0, 255], [255, 255, 255, 255], [3, 2, 1, 255], [0, 0, 0, 0], [199, 50, 100, 128]]);
 });
