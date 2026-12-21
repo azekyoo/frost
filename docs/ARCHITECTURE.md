@@ -39,6 +39,7 @@ features/      one area each; owns its state and its IPC channels; Electron is f
   peek.js, paths.js, images.js, open.js   the file viewer, links in output, pasted images, editors
   notify.js, updates.js, fonts.js
   sysstats.js      CPU / memory / disk use for the status bar (os, statfs; asked for, never polled)
+  watch-tree.js    one recursive fs.watch for a whole folder (the diff panel's repos), instead of a handle per file
 
 platform/      everything that only works on one OS; features import `platform`, never a folder below it
   index.js       picks the implementation: darwin/ on macOS, win32/ everywhere else
@@ -132,3 +133,5 @@ the rest of this list. What is still open on the Mac is tracked in issue #18.
 - `features/agents/agents.js` hook commands quote paths for cmd/PowerShell and strip the BOM that Windows
   PowerShell writes.
 - `features/paths.js` filters Windows filename metacharacters and skips UNC paths on every OS.
+- `features/watch-tree.js` relies on `fs.watch(..., { recursive: true })`, one OS handle on Windows and macOS;
+  on Linux Node emulates it with a watch per folder, so check its cost on a big repo there.

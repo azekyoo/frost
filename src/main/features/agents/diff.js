@@ -1,5 +1,5 @@
 const { ipcMain } = require('electron');
-const chokidar = require('chokidar');
+const { watchTree } = require('../watch-tree');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -348,16 +348,14 @@ async function startDiffWatcher(cwd) {
     }
     return false;
   };
-  const watcher = chokidar
-    .watch(cwd, {
-      ignored: (p) => isNoisyPath(p) || ignoredByGit(p),
-      ignoreInitial: true,
-      depth: 8
-    })
-    .on('all', () => {
+  const watcher = watchTree(
+    cwd,
+    (p) => isNoisyPath(p) || ignoredByGit(p),
+    () => {
       clearTimeout(diffTimer);
       diffTimer = setTimeout(stalls.timed('diff', runDiff), 400);
-    });
+    }
+  );
   diffWatchers.set(cwd, watcher);
 }
 
