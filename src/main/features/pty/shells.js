@@ -100,6 +100,22 @@ function watchTypeAhead(id, data) {
   else if (ta.stage === 'claude' && data.includes('\x1b[?1004h')) releaseTypeAhead(id);
 }
 
+// Where a profile's moved shell was found, by its old path. The lookup runs a
+// process and waits for it: done on every spawn, it cost each new tab and spare
+// 60 ms, and 2 s just after the machine woke (stalls.log, whichExe). Checked
+// with lstat, because what it finds can be a Store app alias, a link that
+// stat (and so existsSync) refuses.
+const movedShells = new Map();
+function movedShell(shell) {
+  if (!shell || !path.isAbsolute(shell) || fs.existsSync(shell)) return shell;
+  let found = movedShells.get(shell);
+  if (!found || !fs.lstatSync(found, { throwIfNoEntry: false })) {
+    found = whichExe(path.basename(shell, '.exe'));
+    if (found) movedShells.set(shell, found);
+  }
+  return found || shell;
+}
+
 // owner is the window the output belongs to. It can be null, for a shell that
 // exists before any pane does — nothing does that today, and the buffering
 // below is what a tab in flight between windows relies on.
@@ -166,11 +182,7 @@ function spawnShell({ cols, rows, cwd, run, profileId, owner, spare }) {
   // A profile written before a Store update points into a package directory
   // that no longer exists. Rather than fail the tab with a file-not-found,
   // look the same executable up again and use wherever it lives now.
-  let shell = profile.shell;
-  if (shell && path.isAbsolute(shell) && !fs.existsSync(shell)) {
-    const again = whichExe(path.basename(shell, '.exe'));
-    if (again) shell = again;
-  }
+  const shell = movedShell(profile.shell);
   // node-pty starts ConPTY on this thread: named, in case that is what holds it
   const p = stalls.during('pty spawn', () =>
     pty.spawn(shell, args, {
