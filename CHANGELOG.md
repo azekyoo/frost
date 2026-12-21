@@ -3,6 +3,27 @@
 Notable changes per release. Dates are release dates; versions follow
 [semver](https://semver.org), where 0.x minor bumps are free to change defaults.
 
+## 3.3.1 — 2026-12-21
+
+### Fixed
+
+- **Opening an agent's diff panel on a big repo no longer freezes Frost.**
+  Watching the repo for changes used to set up a watch on every file, one at a
+  time, which held the whole app up for 3 to 5 seconds. It is now a single
+  watch on the folder, ready at once.
+- **Pasting a screenshot no longer freezes Frost.** Turning a large screenshot
+  into a PNG took up to a second during which nothing else moved; it now
+  happens in the background. The path still takes a moment to appear, but the
+  panes keep running meanwhile.
+- **New tabs no longer stall when PowerShell has moved.** After a Store update
+  moves PowerShell, Frost looked for it again before every new tab and spare
+  shell (up to 2 seconds right after the PC woke up). It now looks once.
+- **No more small hitches from spare shells every ten minutes.** The spare
+  shells kept ready for new tabs were thrown away and restarted every ten
+  minutes, which now and then held Frost up for half a second and gained
+  nothing. A spare is now replaced only when your PowerShell profile
+  (`$PROFILE`) changes, so an edit there still reaches the next new tab.
+
 ## 3.3.0 — 2026-12-17
 
 ### Added
