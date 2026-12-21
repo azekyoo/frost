@@ -104,5 +104,6 @@ Object.assign(module.exports, {
   psStartup: win.psStartup,
   bashRc,
   PS_SPARE_HISTORY: win.PS_SPARE_HISTORY,
+  PS_PROFILE_PATHS: win.PS_PROFILE_PATHS,
   zshFiles
 });

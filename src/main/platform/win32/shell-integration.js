@@ -110,10 +110,18 @@ const PS_SPARE_HISTORY =
   'if ($l -like "*#frost-spare") { return $false }; ' +
   'if ($global:__frostHistH) { return & $global:__frostHistH $l }; return $true } } catch {}';
 
+// Prints the four profile scripts a PowerShell runs at start ($PROFILE's
+// AllUsers/CurrentUser x AllHosts/CurrentHost), one per line, whether they
+// exist or not. Run with -NoProfile: only the paths are wanted. UTF-8, or a
+// pipe gets the console code page and a folder like ドキュメント arrives garbled.
+const PS_PROFILE_PATHS =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $PROFILE.AllUsersAllHosts; $PROFILE.AllUsersCurrentHost; $PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost';
+
 Object.assign(module.exports, {
   CLAUDE_WRAPPER,
   PS_CWD_HOOK,
   psStartup,
   bashRc,
-  PS_SPARE_HISTORY
+  PS_SPARE_HISTORY,
+  PS_PROFILE_PATHS
 });

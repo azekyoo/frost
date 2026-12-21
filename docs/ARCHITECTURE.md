@@ -105,7 +105,7 @@ the rest of this list. What is still open on the Mac is tracked in issue #18.
 | Function | Windows does | macOS does |
 |---|---|---|
 | `detectProfiles`, `whichExe` | where.exe, fixed install paths, WSL | login shell, `which`, Homebrew folders |
-| `psStartup`, `bashRc`, `PS_SPARE_HISTORY` | PowerShell + Git Bash hooks (OSC 9;9 cwd, OSC 133 marks) | zsh (own ZDOTDIR) and bash hooks, marks inside the prompt |
+| `psStartup`, `bashRc`, `PS_SPARE_HISTORY`, `PS_PROFILE_PATHS` | PowerShell + Git Bash hooks (OSC 9;9 cwd, OSC 133 marks) | zsh (own ZDOTDIR) and bash hooks, marks inside the prompt |
 | `desktopWallpaperTiles`, `watchWallpaperFiles` | COM, registry, TranscodedWallpaper | AppKit per screen, HEIC to JPEG |
 | `frameOptions`, `setMaterial`, `setCaptionButtons`, `refreshMaterialOnBlur` | DWM materials, titleBarOverlay | vibrancy, traffic lights |
 | `listFonts` | registry | system_profiler |

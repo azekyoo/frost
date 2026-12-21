@@ -1,12 +1,16 @@
 const { BrowserWindow } = require('electron');
+const { execFile } = require('child_process');
+const fs = require('fs');
 
 const stalls = require('../../stalls');
 const { DEFAULT_THEME, readTheme } = require('../config');
-const { SPARE_DEFAULT, SPARE_HIDE_CAP_MS, SPARE_MAX, SPARE_QUIET_MS, SPARE_REFILL_MS, SPARE_STALE_MS } = require('./spare-timing');
+const { SHOT } = require('../../env');
+const { PS_PROFILE_PATHS } = require('../../platform');
+const { SPARE_DEFAULT, SPARE_HIDE_CAP_MS, SPARE_MAX, SPARE_QUIET_MS, SPARE_REFILL_MS } = require('./spare-timing');
 const { detachedPtys, ptyMeta, ptyOwners, ptys } = require('./registry');
 const { findProfile, shellCwd, startDir } = require('../profiles');
 const { late } = require('../../late');
-const { holdForRun, spawnShell } = late(require('./shells'), ['holdForRun', 'spawnShell']);
+const { holdForRun, movedShell, spawnShell } = late(require('./shells'), ['holdForRun', 'movedShell', 'spawnShell']);
 
 const spares = []; // { id, key, born, ready }
 const spareHiding = new Map(); // ptyId -> { osc, timer }: claimed, output not shown yet
@@ -21,13 +25,49 @@ function spareCount() {
   return Number.isInteger(n) ? Math.max(0, Math.min(SPARE_MAX, n)) : SPARE_DEFAULT;
 }
 
-// Everything a shell is started with that a setting can change. null: the
-// default profile isn't one spares are kept for.
+// The profile scripts each PowerShell runs at start, asked of it once, in the
+// background: shell -> paths, or null while it is being asked.
+const profileFiles = new Map();
+
+// When those scripts were last saved. A spare runs them once, when it starts,
+// so one started before an edit would open tabs without it.
+function profileStamp(shell) {
+  if (SHOT?.spareProfileFiles) return stampOf(SHOT.spareProfileFiles);
+  if (!profileFiles.has(shell)) {
+    profileFiles.set(shell, null);
+    execFile(
+      shell,
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', PS_PROFILE_PATHS],
+      { encoding: 'utf8', windowsHide: true, timeout: 30000 },
+      (err, out) => {
+        // not answered: spares go on, only blind to profile edits
+        profileFiles.set(shell, err ? [] : out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+        fillSpares();
+      }
+    );
+  }
+  const files = profileFiles.get(shell);
+  return files ? stampOf(files) : null;
+}
+
+const stampOf = (files) =>
+  files
+    .map((f) => {
+      const st = fs.statSync(f, { throwIfNoEntry: false });
+      return st ? `${st.mtimeMs}:${st.size}` : '-';
+    })
+    .join('|');
+
+// Everything a shell is started with that a setting, or an edit to its profile
+// scripts, can change. null: the default profile isn't one spares are kept
+// for, or its scripts aren't known yet (asked for, and spares fill when known).
 function spareKey() {
   const profile = findProfile();
   if (!profile || profile.agentWrapper !== 'powershell') return null;
+  const stamp = profileStamp(movedShell(profile.shell));
+  if (stamp === null) return null;
   const t = readTheme() || DEFAULT_THEME;
-  return JSON.stringify([profile, t.autoDetectAgents !== false, startDir()]);
+  return JSON.stringify([profile, t.autoDetectAgents !== false, startDir(), stamp]);
 }
 
 function killSpare(spare) {
@@ -120,15 +160,17 @@ function claimSpare(owner, opts) {
   return { id, profileId: meta.profileId || profile.id, profileName: meta.profileName || profile.name };
 }
 
-// a spare old enough to have missed a change to PATH is replaced, but only
-// while nothing is being typed: starting one costs seconds of CPU
+// A spare started before its profile scripts were edited (a new tab already
+// passes it by) is replaced, but only while nothing is being typed: ending one
+// has held Frost up, and starting one costs seconds of CPU. Nothing else ages
+// a spare. It used to be replaced every ten minutes, to find tools installed
+// since, which it never did: a shell looks a command up when it runs it, so an
+// old one finds a new exe as well, and a new folder on PATH reaches no new
+// shell either, as each copies Frost's own environment.
 setInterval(() => {
-  if (Date.now() - lastTyped < SPARE_QUIET_MS) return;
-  const stale = spares.find((s) => s.ready && Date.now() - s.born > SPARE_STALE_MS);
-  if (stale) {
-    killSpare(stale);
-    fillSpares();
-  }
+  if (!spares.length || Date.now() - lastTyped < SPARE_QUIET_MS) return;
+  const key = spareKey();
+  if (spares.some((s) => s.key !== key)) fillSpares();
 }, 60000);
 
 Object.assign(module.exports, {

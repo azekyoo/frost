@@ -9,7 +9,8 @@ const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
 
 // Set by tools/shots.js to render the README screenshots: an isolated config
 // directory, a wallpaper to use instead of the desktop's, and fixed window
-// bounds. Ignored in normal use.
+// bounds; by tools/sparetest.js, the profile scripts spares watch instead of
+// the user's own (spareProfileFiles). Ignored in normal use.
 const SHOT = (() => {
   try {
     return process.env.FROST_SHOT ? JSON.parse(process.env.FROST_SHOT) : null;

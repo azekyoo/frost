@@ -202,6 +202,20 @@ function spawnShell({ cols, rows, cwd, run, profileId, owner, spare }) {
   if (typeof agent?._completePtyConnection === 'function') {
     agent._completePtyConnection = stalls.timed('pty connect', agent._completePtyConnection);
   }
+  // Ending a shell there is two steps, and a slow end (0.3-0.7 s, now and then)
+  // was logged only as a whole: starting a helper that lists the console's
+  // processes, then closing the console. Each is named, so the next slow end
+  // says which. The native module is shared, so this shell gets its own
+  // object in front of it rather than a change to it.
+  if (typeof agent?._getConsoleProcessList === 'function') {
+    agent._getConsoleProcessList = stalls.timed('list console processes', agent._getConsoleProcessList);
+  }
+  const native = agent?._ptyNative;
+  if (typeof native?.kill === 'function') {
+    agent._ptyNative = Object.create(native, {
+      kill: { value: stalls.timed('close console', native.kill.bind(native)) }
+    });
+  }
   ptys.set(id, p);
   unexited.add(p);
   p.onExit(() => unexited.delete(p));
@@ -336,5 +350,6 @@ Object.assign(module.exports, {
   typeRun,
   releaseTypeAhead,
   watchTypeAhead,
+  movedShell,
   spawnShell
 });

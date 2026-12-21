@@ -109,10 +109,13 @@ const select = `(() => { const t = selectCommandOutput(activePane()); return t =
     )
   );
   fs.writeFileSync(path.join(configDir, 'agents.json'), JSON.stringify({ spaces: [] }, null, 2));
+  // stands in for the user's $PROFILE scripts, so editing it touches nothing real
+  const profileScript = path.join(TMP, 'profile.ps1');
+  fs.writeFileSync(profileScript, '# test profile\n');
 
   const env = {
     ...process.env,
-    FROST_SHOT: JSON.stringify({ configDir, bounds: { x: 40, y: 40, width: 900, height: 700 } })
+    FROST_SHOT: JSON.stringify({ configDir, spareProfileFiles: [profileScript], bounds: { x: 40, y: 40, width: 900, height: 700 } })
   };
   for (const k of Object.keys(env)) if (/^CLAUDE/i.test(k)) delete env[k];
   const child = spawn(
@@ -177,6 +180,21 @@ const select = `(() => { const t = selectCommandOutput(activePane()); return t =
       await sleep(500);
       const count = await w.eval(`(() => { const o = commandOutput(activePane()); return o && o.output.join('|'); })()`);
       check('the move is kept out of the history', String(count).trim() === '0', JSON.stringify(count));
+    }
+
+    // --- an edit to the profile's scripts ----------------------------------------
+    // A spare ran the profile when it started, so after an edit a new tab
+    // passes it by, and it is replaced once nothing has been typed for a while
+    // (checked each minute, after 30 s quiet). Nothing else replaces a spare.
+    if (MAC) console.log('  SKIP  a $PROFILE edit retires the spares  — no spares outside PowerShell');
+    else {
+      await sleep(15000); // the spares taken above are started again
+      fs.appendFileSync(profileScript, '# edited\n');
+      const edited = await open('(async () => { await newTab(); return activePane(); })()');
+      check('after a $PROFILE edit, a new tab passes the old spares by', edited.prompt && edited.ms > 1200, JSON.stringify({ ms: edited.ms }));
+      await sleep(100000);
+      const fresh = await open('(async () => { await newTab(); return activePane(); })()');
+      check('and spares started after the edit are ready again', fresh.prompt && fresh.ms < 1200, JSON.stringify({ ms: fresh.ms }));
     }
 
     // --- the setting ---------------------------------------------------------
